@@ -206,14 +206,14 @@ final class UhcCommand implements TabExecutor {
                 Double n = number(raw);
                 value = n != null && n >= 0 ? n : null;
             }
-            case "aviso-borde", "duo-episodio-azar" -> {
+            case "aviso-borde" -> {
                 Double n = number(raw);
                 value = n != null && n >= 0 ? n.intValue() : null;
             }
             case "tiempo-antes-de-reducir", "duracion-reduccion", "proteccion-inicial",
-                    "dm-duracion", "dm-proteccion", "pvp-desactivado", "duracion-episodio" ->
+                    "dm-duracion", "dm-proteccion", "pvp-desactivado", "emparejar-al-azar" ->
                     value = Times.parse(raw) >= 0 ? raw : null;
-            case "curacion-natural", "limpiar-inventario", "cerrar-nether-al-reducir", "cambiar-skins" ->
+            case "curacion-natural", "limpiar-inventario", "cerrar-nether-al-reducir", "ocultar-skins" ->
                     value = raw.equalsIgnoreCase("true") || raw.equalsIgnoreCase("false")
                             ? Boolean.valueOf(raw) : null;
             case "dificultad" -> value = List.of("PEACEFUL", "EASY", "NORMAL", "HARD")

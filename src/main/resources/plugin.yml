@@ -2,6 +2,7 @@ name: UHC
 version: '1.0.0'
 main: me.uhc.UhcPlugin
 api-version: '26.3'
+softdepend: [SkinsRestorer]
 description: UHC de duos que se forman en partida
 
 commands:

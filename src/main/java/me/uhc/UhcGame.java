@@ -77,9 +77,8 @@ final class UhcGame implements Listener {
     /** Limites de altura actuales de la deathmatch. */
     private double low;
     private double high;
-    /** Segundos jugados (sin pausas), para contar episodios. */
+    /** Segundos jugados, sin contar pausas. */
     private long elapsed;
-    private int episode;
     private boolean pairedAtRandom;
     private final Duos duos;
 
@@ -112,20 +111,12 @@ final class UhcGame implements Listener {
         save();
     }
 
-    private void advanceEpisode() {
+    /** Cuenta el tiempo jugado y empareja al azar cuando toca. */
+    private void advanceClock() {
         elapsed++;
-        long length = Math.max(60, seconds("duracion-episodio", 1500));
-        int current = (int) (elapsed / length) + 1;
-        if (current == episode) {
-            return;
-        }
-        episode = current;
-        broadcast("Empieza el episodio " + episode + ".", NamedTextColor.AQUA);
-        if (episode % 2 == 1) {
-            duos.shuffleSkins();
-        }
-        if (!pairedAtRandom && episode >= plugin.getConfig().getInt("duo-episodio-azar", 7)) {
+        if (!pairedAtRandom && elapsed >= seconds("emparejar-al-azar", 6300)) {
             pairedAtRandom = true;
+            broadcast("Se acabo el tiempo para encontrar duo.", NamedTextColor.GOLD);
             duos.pairRemaining();
         }
     }
@@ -256,10 +247,8 @@ final class UhcGame implements Listener {
 
         phase = Phase.JUGANDO;
         elapsed = 0;
-        episode = 1;
         pairedAtRandom = false;
         duos.start();
-        duos.shuffleSkins();
         total = seconds("tiempo-antes-de-reducir", 7200);
         remaining = total;
         protectedUntil = System.currentTimeMillis() + seconds("proteccion-inicial", 30) * 1000;
@@ -590,7 +579,7 @@ final class UhcGame implements Listener {
             }
         }
         if (!paused) {
-            advanceEpisode();
+            advanceClock();
         }
         if (phase == Phase.DEATHMATCH) {
             if (!paused && remaining > 0) {
@@ -830,7 +819,6 @@ final class UhcGame implements Listener {
         state.set("restante", remaining);
         state.set("total", total);
         state.set("jugado", elapsed);
-        state.set("episodio", episode);
         state.set("azar-hecho", pairedAtRandom);
         state.set("pvp-restante", pvpRemaining);
         state.set("ganador-anunciado", winnerAnnounced);
@@ -862,7 +850,6 @@ final class UhcGame implements Listener {
         remaining = state.getLong("restante");
         total = state.getLong("total");
         elapsed = state.getLong("jugado");
-        episode = state.getInt("episodio", 1);
         pairedAtRandom = state.getBoolean("azar-hecho");
         pvpRemaining = state.getLong("pvp-restante");
         winnerAnnounced = state.getBoolean("ganador-anunciado");
@@ -946,6 +933,8 @@ final class UhcGame implements Listener {
         Player player = event.getEntity();
         if (running() && alive(player.getUniqueId())) {
             dead.add(player.getUniqueId());
+            // Sin nombres en el mensaje de muerte
+            event.deathMessage(Component.text("Ha muerto un jugador.", NamedTextColor.RED));
             duos.reveal(player);
             checkWinner();
             save();

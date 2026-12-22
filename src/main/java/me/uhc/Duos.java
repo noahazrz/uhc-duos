@@ -1,6 +1,5 @@
 package me.uhc;
 
-import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.event.player.AsyncChatEvent;
@@ -28,12 +27,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
-/** Duos que se forman dentro de la partida y skins/nombres ocultos. */
+/** Duos que se forman dentro de la partida, con skins y nombres ocultos. */
 final class Duos implements Listener {
 
     private static final String HIDDEN_TEAM = "duo_libres";
@@ -50,10 +51,10 @@ final class Duos implements Listener {
     private final UhcGame game;
     private final Random random = new Random();
     private final Map<UUID, Reservation> reservations = new HashMap<>();
-    /** Skin original de cada participante. */
+    /** Skin que llevaba cada participante antes de ocultarla. */
     private final Map<UUID, ProfileProperty> originals = new HashMap<>();
-    /** Skin falsa que lleva ahora cada uno. */
-    private final Map<UUID, ProfileProperty> disguises = new HashMap<>();
+    private final Set<UUID> disguised = new HashSet<>();
+    private Skins skins;
     private long nextReservation;
 
     Duos(UhcPlugin plugin, UhcGame game) {
@@ -63,7 +64,7 @@ final class Duos implements Listener {
 
     // ------------------------------------------------------------------ partida
 
-    /** Al empezar: nadie tiene equipo y se ocultan los nombres. */
+    /** Al empezar: nadie tiene equipo y se ocultan nombres y skins. */
     void start() {
         reset();
         for (UUID id : game.participantIds()) {
@@ -72,17 +73,52 @@ final class Duos implements Listener {
                 conceal(player);
             }
         }
+        loadSkin();
+    }
+
+    private void loadSkin() {
+        if (!plugin.getConfig().getBoolean("ocultar-skins", true)) {
+            return;
+        }
+        if (!Bukkit.getPluginManager().isPluginEnabled("SkinsRestorer")) {
+            Bukkit.broadcast(Component.text("[UHC] Falta SkinsRestorer: las skins no se ocultan.",
+                    NamedTextColor.RED));
+            return;
+        }
+        if (skins == null) {
+            skins = new Skins(plugin);
+        }
+        skins.load(plugin.getConfig().getString("skin-oculta", "MHF_Question"), ok -> {
+            if (!ok) {
+                Bukkit.broadcast(Component.text("[UHC] No se pudo cargar la skin oculta, mira la consola.",
+                        NamedTextColor.RED));
+                return;
+            }
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                hideSkin(player);
+            }
+        });
+    }
+
+    private void hideSkin(Player player) {
+        if (skins == null || !game.running() || !game.alive(player.getUniqueId())
+                || !plugin.getConfig().getBoolean("ocultar-skins", true)) {
+            return;
+        }
+        remember(player);
+        disguised.add(player.getUniqueId());
+        skins.hide(player);
     }
 
     /** Borra equipos y devuelve skins y nombres. */
     void reset() {
         reservations.clear();
-        disguises.clear();
         for (Player player : Bukkit.getOnlinePlayers()) {
             reveal(player);
             player.removePotionEffect(PotionEffectType.GLOWING);
         }
         originals.clear();
+        disguised.clear();
         for (Team team : List.copyOf(board().getTeams())) {
             if (team.getName().startsWith("duo_")) {
                 team.unregister();
@@ -90,60 +126,34 @@ final class Duos implements Listener {
         }
     }
 
-    /** Oculta nombre (cabeza y tabulador) y reaplica la skin falsa. */
+    /** Oculta nombre (cabeza y tabulador) y skin. */
     void conceal(Player player) {
-        remember(player);
         Team team = board().getEntryTeam(player.getName());
         if (team == null || !team.getName().startsWith("duo_")) {
             hiddenTeam().addEntry(player.getName());
         }
         player.playerListName(Component.text("??????", NamedTextColor.GRAY)
                 .decorate(TextDecoration.OBFUSCATED));
-        ProfileProperty skin = disguises.get(player.getUniqueId());
-        if (skin != null) {
-            wear(player, skin);
-        }
+        // Con retraso: SkinsRestorer pone la skin propia al entrar
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                hideSkin(player);
+            }
+        }, 40L);
     }
 
     /** Devuelve la skin y el nombre reales (al morir o al acabar). */
     void reveal(Player player) {
-        disguises.remove(player.getUniqueId());
-        ProfileProperty original = originals.get(player.getUniqueId());
-        if (original != null) {
-            wear(player, original);
+        if (disguised.remove(player.getUniqueId()) && skins != null) {
+            ProfileProperty original = originals.get(player.getUniqueId());
+            skins.restore(player, original == null ? null : original.getValue(),
+                    original == null ? null : original.getSignature());
         }
         player.playerListName(null);
         Team team = board().getEntryTeam(player.getName());
         if (team != null && team.getName().equals(HIDDEN_TEAM)) {
             team.removeEntry(player.getName());
         }
-    }
-
-    /** Reparte las skins entre los vivos conectados; nadie se queda con la suya. */
-    void shuffleSkins() {
-        if (!plugin.getConfig().getBoolean("cambiar-skins", true)) {
-            return;
-        }
-        List<Player> players = new ArrayList<>();
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            if (game.alive(player.getUniqueId())) {
-                remember(player);
-                if (originals.containsKey(player.getUniqueId())) {
-                    players.add(player);
-                }
-            }
-        }
-        if (players.size() < 2) {
-            return;
-        }
-        Collections.shuffle(players, random);
-        for (int i = 0; i < players.size(); i++) {
-            Player player = players.get(i);
-            ProfileProperty skin = originals.get(players.get((i + 1) % players.size()).getUniqueId());
-            disguises.put(player.getUniqueId(), skin);
-            wear(player, skin);
-        }
-        Bukkit.broadcast(Component.text("[UHC] Las skins han cambiado.", NamedTextColor.LIGHT_PURPLE));
     }
 
     private void remember(Player player) {
@@ -154,12 +164,6 @@ final class Duos implements Listener {
                 .filter(p -> p.getName().equals("textures"))
                 .findFirst()
                 .ifPresent(p -> originals.put(player.getUniqueId(), p));
-    }
-
-    private void wear(Player player, ProfileProperty skin) {
-        PlayerProfile profile = player.getPlayerProfile();
-        profile.setProperty(skin);
-        player.setPlayerProfile(profile);
     }
 
     // ------------------------------------------------------------------ cada segundo

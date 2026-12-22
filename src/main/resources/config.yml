@@ -26,14 +26,14 @@ curacion-natural: false
 dificultad: "HARD"
 limpiar-inventario: true
 # ---------- Duos ----------
-duracion-episodio: "25m"
-# En este episodio se empareja al azar a quien siga solo
-duo-episodio-azar: 7
+# Tiempo de partida (sin pausas) en el que se empareja al azar a quien siga solo
+emparejar-al-azar: "1h45m"
 # Bloques a los que avisa de un jugador sin equipo, y a los que brilla
 duo-distancia-aviso: 150
 duo-distancia-brillo: 50
-# Skins intercambiadas, cambian cada episodio impar
-cambiar-skins: true
+# Todos con la misma skin (necesita SkinsRestorer). Vale un nombre de cuenta o la URL de un png
+ocultar-skins: true
+skin-oculta: "MHF_Question"
 
 # Al empezar a reducir: saca a la gente del Nether/End y bloquea portales
 cerrar-nether-al-reducir: true
