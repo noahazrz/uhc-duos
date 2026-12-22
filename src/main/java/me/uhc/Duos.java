@@ -12,7 +12,9 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -56,6 +58,7 @@ final class Duos implements Listener {
     private final Map<UUID, ProfileProperty> originals = new HashMap<>();
     private final Set<UUID> disguised = new HashSet<>();
     private Skins skins;
+    private Mates mates;
     private long nextReservation;
 
     Duos(UhcPlugin plugin, UhcGame game) {
@@ -85,7 +88,15 @@ final class Duos implements Listener {
         if (skins == null) {
             skins = new Skins(plugin);
         }
-        skins.load(plugin.getConfig().getString("skin-oculta", "MHF_Question"), ok -> {
+        if (mates == null) {
+            if (Bukkit.getPluginManager().isPluginEnabled("packetevents")) {
+                mates = new Mates(plugin);
+            } else {
+                Bukkit.broadcast(Component.text("[UHC] Falta PacketEvents: no veras la skin de tu companero.",
+                        NamedTextColor.RED));
+            }
+        }
+        skins.load(plugin.getConfig().getString("skin-oculta", "Mynxed"), ok -> {
             if (!ok) {
                 Bukkit.broadcast(Component.text("[UHC] No se pudo cargar la skin oculta, mira la consola.",
                         NamedTextColor.RED));
@@ -125,6 +136,9 @@ final class Duos implements Listener {
     /** Borra equipos y devuelve skins y nombres. */
     void reset() {
         reservations.clear();
+        if (mates != null) {
+            mates.clear();
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
             reveal(player);
             player.removePotionEffect(PotionEffectType.GLOWING);
@@ -161,6 +175,9 @@ final class Duos implements Listener {
 
     /** Devuelve la skin y el nombre reales (al morir o al acabar). */
     void reveal(Player player) {
+        if (mates != null) {
+            mates.forget(player.getUniqueId());
+        }
         if (disguised.remove(player.getUniqueId()) && skins != null) {
             ProfileProperty original = originals.get(player.getUniqueId());
             skins.restore(player, original == null ? null : original.getValue(),
@@ -187,6 +204,7 @@ final class Duos implements Listener {
 
     /** Muestra la distancia al jugador libre mas cercano y aplica el brillo. */
     void tick() {
+        showMates();
         long now = System.currentTimeMillis();
         reservations.values().removeIf(r -> r.expires() < now);
         double detect = plugin.getConfig().getDouble("duo-distancia-aviso", 150);
@@ -210,6 +228,38 @@ final class Duos implements Listener {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 40, 0, false, false));
             }
         }
+    }
+
+    /** Cada jugador con equipo ve la skin real de su companero. */
+    private void showMates() {
+        if (mates == null) {
+            return;
+        }
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            String team = game.teamOf(viewer.getUniqueId());
+            if (team == null || !team.startsWith("team:")) {
+                continue;
+            }
+            for (Player other : Bukkit.getOnlinePlayers()) {
+                ProfileProperty skin = originals.get(other.getUniqueId());
+                if (!other.equals(viewer) && skin != null && disguised.contains(other.getUniqueId())
+                        && team.equals(game.teamOf(other.getUniqueId())) && !mates.shows(viewer, other)) {
+                    mates.show(viewer, other, skin.getValue(), skin.getSignature());
+                }
+            }
+        }
+    }
+
+    private void announceMate(UUID id, UUID mate) {
+        Player player = Bukkit.getPlayer(id);
+        if (player == null) {
+            return;
+        }
+        Component text = Component.text("Te ha tocado " + Bukkit.getOfflinePlayer(mate).getName()
+                + " de companero", NamedTextColor.GREEN);
+        player.sendMessage(Component.text("[UHC] ", NamedTextColor.GOLD).append(text));
+        player.showTitle(Title.title(Component.text("Tu duo", NamedTextColor.GOLD), text));
+        player.playSound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
     }
 
     // ------------------------------------------------------------------ formar duo
@@ -315,6 +365,8 @@ final class Duos implements Listener {
                         NamedTextColor.GREEN));
             }
         }
+        announceMate(first, second);
+        announceMate(second, first);
         Bukkit.broadcast(Component.text("[UHC] Se ha formado el equipo " + name + ".", NamedTextColor.GOLD));
         game.teamsChanged();
     }

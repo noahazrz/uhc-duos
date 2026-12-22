@@ -33,7 +33,7 @@ duo-distancia-aviso: 150
 duo-distancia-brillo: 50
 # Todos con la misma skin (necesita SkinsRestorer). Vale un nombre de cuenta o la URL de un png
 ocultar-skins: true
-skin-oculta: "MHF_Question"
+skin-oculta: "Mynxed"
 
 # Al empezar a reducir: saca a la gente del Nether/End y bloquea portales
 cerrar-nether-al-reducir: true

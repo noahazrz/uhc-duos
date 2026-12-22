@@ -14,6 +14,7 @@ repositories {
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.3.build.+")
     compileOnly("net.skinsrestorer:skinsrestorer-api:15.12.6")
+    compileOnly("com.github.retrooper:packetevents-spigot:2.15.1")
 }
 
 java {

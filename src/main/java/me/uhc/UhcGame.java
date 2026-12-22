@@ -102,6 +102,11 @@ final class UhcGame implements Listener {
         return running() && alive(id) && participants.get(id).startsWith("solo:");
     }
 
+    /** Equipo de un participante vivo, o null. */
+    String teamOf(UUID id) {
+        return alive(id) ? participants.get(id) : null;
+    }
+
     void assign(UUID id, String team) {
         participants.put(id, team);
     }
