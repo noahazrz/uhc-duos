@@ -1,0 +1,339 @@
+package me.uhc;
+
+import com.destroystokyo.paper.profile.PlayerProfile;
+import com.destroystokyo.paper.profile.ProfileProperty;
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
+
+/** Duos que se forman dentro de la partida y skins/nombres ocultos. */
+final class Duos implements Listener {
+
+    private static final String HIDDEN_TEAM = "duo_libres";
+    private static final long RESERVATION_MILLIS = 60_000;
+    private static final NamedTextColor[] COLORS = {NamedTextColor.RED, NamedTextColor.BLUE,
+            NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.AQUA, NamedTextColor.LIGHT_PURPLE,
+            NamedTextColor.GOLD, NamedTextColor.DARK_PURPLE};
+
+    /** Ventana abierta: quien la tiene, con quien y hasta cuando. */
+    private record Reservation(UUID chooser, UUID partner, long expires, long id) {
+    }
+
+    private final UhcPlugin plugin;
+    private final UhcGame game;
+    private final Random random = new Random();
+    private final Map<UUID, Reservation> reservations = new HashMap<>();
+    /** Skin original de cada participante. */
+    private final Map<UUID, ProfileProperty> originals = new HashMap<>();
+    /** Skin falsa que lleva ahora cada uno. */
+    private final Map<UUID, ProfileProperty> disguises = new HashMap<>();
+    private long nextReservation;
+
+    Duos(UhcPlugin plugin, UhcGame game) {
+        this.plugin = plugin;
+        this.game = game;
+    }
+
+    // ------------------------------------------------------------------ partida
+
+    /** Al empezar: nadie tiene equipo y se ocultan los nombres. */
+    void start() {
+        reset();
+        for (UUID id : game.participantIds()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) {
+                conceal(player);
+            }
+        }
+    }
+
+    /** Borra equipos y devuelve skins y nombres. */
+    void reset() {
+        reservations.clear();
+        disguises.clear();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            reveal(player);
+            player.removePotionEffect(PotionEffectType.GLOWING);
+        }
+        originals.clear();
+        for (Team team : List.copyOf(board().getTeams())) {
+            if (team.getName().startsWith("duo_")) {
+                team.unregister();
+            }
+        }
+    }
+
+    /** Oculta nombre (cabeza y tabulador) y reaplica la skin falsa. */
+    void conceal(Player player) {
+        remember(player);
+        Team team = board().getEntryTeam(player.getName());
+        if (team == null || !team.getName().startsWith("duo_")) {
+            hiddenTeam().addEntry(player.getName());
+        }
+        player.playerListName(Component.text("??????", NamedTextColor.GRAY)
+                .decorate(TextDecoration.OBFUSCATED));
+        ProfileProperty skin = disguises.get(player.getUniqueId());
+        if (skin != null) {
+            wear(player, skin);
+        }
+    }
+
+    /** Devuelve la skin y el nombre reales (al morir o al acabar). */
+    void reveal(Player player) {
+        disguises.remove(player.getUniqueId());
+        ProfileProperty original = originals.get(player.getUniqueId());
+        if (original != null) {
+            wear(player, original);
+        }
+        player.playerListName(null);
+        Team team = board().getEntryTeam(player.getName());
+        if (team != null && team.getName().equals(HIDDEN_TEAM)) {
+            team.removeEntry(player.getName());
+        }
+    }
+
+    /** Reparte las skins entre los vivos conectados; nadie se queda con la suya. */
+    void shuffleSkins() {
+        if (!plugin.getConfig().getBoolean("cambiar-skins", true)) {
+            return;
+        }
+        List<Player> players = new ArrayList<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (game.alive(player.getUniqueId())) {
+                remember(player);
+                if (originals.containsKey(player.getUniqueId())) {
+                    players.add(player);
+                }
+            }
+        }
+        if (players.size() < 2) {
+            return;
+        }
+        Collections.shuffle(players, random);
+        for (int i = 0; i < players.size(); i++) {
+            Player player = players.get(i);
+            ProfileProperty skin = originals.get(players.get((i + 1) % players.size()).getUniqueId());
+            disguises.put(player.getUniqueId(), skin);
+            wear(player, skin);
+        }
+        Bukkit.broadcast(Component.text("[UHC] Las skins han cambiado.", NamedTextColor.LIGHT_PURPLE));
+    }
+
+    private void remember(Player player) {
+        if (originals.containsKey(player.getUniqueId())) {
+            return;
+        }
+        player.getPlayerProfile().getProperties().stream()
+                .filter(p -> p.getName().equals("textures"))
+                .findFirst()
+                .ifPresent(p -> originals.put(player.getUniqueId(), p));
+    }
+
+    private void wear(Player player, ProfileProperty skin) {
+        PlayerProfile profile = player.getPlayerProfile();
+        profile.setProperty(skin);
+        player.setPlayerProfile(profile);
+    }
+
+    // ------------------------------------------------------------------ cada segundo
+
+    /** Muestra la distancia al jugador libre mas cercano y aplica el brillo. */
+    void tick() {
+        long now = System.currentTimeMillis();
+        reservations.values().removeIf(r -> r.expires() < now);
+        double detect = plugin.getConfig().getDouble("duo-distancia-aviso", 150);
+        double glow = plugin.getConfig().getDouble("duo-distancia-brillo", 50);
+        List<Player> free = Bukkit.getOnlinePlayers().stream()
+                .filter(p -> game.free(p.getUniqueId()))
+                .map(p -> (Player) p)
+                .toList();
+        for (Player player : free) {
+            double nearest = Double.MAX_VALUE;
+            for (Player other : free) {
+                if (!other.equals(player) && other.getWorld().equals(player.getWorld())) {
+                    nearest = Math.min(nearest, other.getLocation().distance(player.getLocation()));
+                }
+            }
+            if (nearest <= detect) {
+                player.sendActionBar(Component.text("Jugador sin equipo a " + Math.round(nearest)
+                        + " bloques", NamedTextColor.AQUA));
+            }
+            if (nearest <= glow) {
+                player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 40, 0, false, false));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ formar duo
+
+    @EventHandler
+    public void onClick(PlayerInteractEntityEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Player other)) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (!game.free(player.getUniqueId()) || !game.free(other.getUniqueId())) {
+            return;
+        }
+        event.setCancelled(true);
+        // El primer clic manda: mientras tenga la ventana, el otro no puede abrir otra
+        if (reserved(player.getUniqueId()) || reserved(other.getUniqueId())) {
+            return;
+        }
+        Reservation reservation = new Reservation(player.getUniqueId(), other.getUniqueId(),
+                System.currentTimeMillis() + RESERVATION_MILLIS, ++nextReservation);
+        reservations.put(player.getUniqueId(), reservation);
+        other.sendMessage(Component.text("[UHC] Te han encontrado. Tu duo esta eligiendo el nombre del equipo.",
+                NamedTextColor.AQUA));
+        player.showDialog(dialog(reservation));
+    }
+
+    private boolean reserved(UUID id) {
+        long now = System.currentTimeMillis();
+        return reservations.values().stream()
+                .anyMatch(r -> r.expires() >= now && (r.chooser().equals(id) || r.partner().equals(id)));
+    }
+
+    private Dialog dialog(Reservation reservation) {
+        ClickCallback.Options once = ClickCallback.Options.builder()
+                .uses(1)
+                .lifetime(Duration.ofMillis(RESERVATION_MILLIS))
+                .build();
+        ActionButton accept = ActionButton.create(Component.text("Crear equipo", NamedTextColor.GREEN), null, 150,
+                DialogAction.customClick((response, audience) -> {
+                    String name = response.getText("nombre");
+                    Bukkit.getScheduler().runTask(plugin, () -> accept(reservation, name));
+                }, once));
+        ActionButton cancel = ActionButton.create(Component.text("Cancelar", NamedTextColor.RED), null, 150,
+                DialogAction.customClick((response, audience) -> Bukkit.getScheduler().runTask(plugin,
+                        () -> reservations.remove(reservation.chooser(), reservation)), once));
+        return Dialog.create(builder -> builder.empty()
+                .base(DialogBase.builder(Component.text("Has encontrado a tu duo"))
+                        .canCloseWithEscape(false)
+                        .inputs(List.of(DialogInput.text("nombre", Component.text("Nombre del equipo"))
+                                .maxLength(24)
+                                .build()))
+                        .build())
+                .type(DialogType.confirmation(accept, cancel)));
+    }
+
+    private void accept(Reservation reservation, String raw) {
+        if (!reservations.remove(reservation.chooser(), reservation)) {
+            return;
+        }
+        Player chooser = Bukkit.getPlayer(reservation.chooser());
+        if (chooser == null || !game.free(reservation.chooser()) || !game.free(reservation.partner())) {
+            return;
+        }
+        String name = raw == null ? "" : raw.replace("§", "").trim();
+        if (name.isEmpty()) {
+            chooser.sendMessage(Component.text("[UHC] El nombre no puede estar vacio. Vuelve a hacer clic.",
+                    NamedTextColor.RED));
+            return;
+        }
+        boolean taken = board().getTeams().stream().anyMatch(t -> t.getName().startsWith("duo_")
+                && !t.getName().equals(HIDDEN_TEAM)
+                && net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(t.displayName()).equalsIgnoreCase(name));
+        if (taken) {
+            chooser.sendMessage(Component.text("[UHC] Ese nombre ya esta cogido. Vuelve a hacer clic.",
+                    NamedTextColor.RED));
+            return;
+        }
+        form(reservation.chooser(), reservation.partner(), name);
+    }
+
+    private void form(UUID first, UUID second, String name) {
+        int number = 1;
+        while (board().getTeam("duo_" + number) != null) {
+            number++;
+        }
+        Team team = board().registerNewTeam("duo_" + number);
+        team.displayName(Component.text(name));
+        team.color(COLORS[(number - 1) % COLORS.length]);
+        team.setAllowFriendlyFire(false);
+        // Solo tu companero ve tu nombre sobre la cabeza
+        team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.FOR_OWN_TEAM);
+        for (UUID id : List.of(first, second)) {
+            String playerName = Bukkit.getOfflinePlayer(id).getName();
+            if (playerName != null) {
+                team.addEntry(playerName);
+            }
+            game.assign(id, "team:" + team.getName());
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) {
+                player.removePotionEffect(PotionEffectType.GLOWING);
+                player.sendMessage(Component.text("[UHC] Ya formas parte del equipo " + name + ".",
+                        NamedTextColor.GREEN));
+            }
+        }
+        Bukkit.broadcast(Component.text("[UHC] Se ha formado el equipo " + name + ".", NamedTextColor.GOLD));
+        game.teamsChanged();
+    }
+
+    /** Empareja al azar a quien siga sin equipo. */
+    void pairRemaining() {
+        reservations.clear();
+        List<UUID> free = new ArrayList<>(game.participantIds().stream().filter(game::free).toList());
+        Collections.shuffle(free, random);
+        for (int i = 0; i + 1 < free.size(); i += 2) {
+            form(free.get(i), free.get(i + 1), "Duo " + (i / 2 + 1) + " al azar");
+        }
+        if (free.size() % 2 == 1) {
+            Bukkit.broadcast(Component.text("[UHC] Somos impares: un jugador sigue solo.", NamedTextColor.YELLOW));
+        }
+    }
+
+    // ------------------------------------------------------------------ chat
+
+    @EventHandler
+    public void onChat(AsyncChatEvent event) {
+        if (!game.alive(event.getPlayer().getUniqueId()) || !game.running()) {
+            return;
+        }
+        event.renderer((source, sourceName, message, viewer) -> Component.text("<")
+                .append(Component.text("??????").decorate(TextDecoration.OBFUSCATED))
+                .append(Component.text("> "))
+                .append(message));
+    }
+
+    private static Scoreboard board() {
+        return Bukkit.getScoreboardManager().getMainScoreboard();
+    }
+
+    private Team hiddenTeam() {
+        Team team = board().getTeam(HIDDEN_TEAM);
+        if (team == null) {
+            team = board().registerNewTeam(HIDDEN_TEAM);
+            team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+        }
+        return team;
+    }
+}

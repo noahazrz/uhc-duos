@@ -25,10 +25,16 @@ curacion-natural: false
 # PEACEFUL, EASY, NORMAL o HARD
 dificultad: "HARD"
 limpiar-inventario: true
-# Que hacer con quien no esta en ningun /team: solo o espectador
-sin-equipo: "solo"
-# Solo para avisar si un equipo tiene mas gente
-tamano-equipo: 2
+# ---------- Duos ----------
+duracion-episodio: "25m"
+# En este episodio se empareja al azar a quien siga solo
+duo-episodio-azar: 7
+# Bloques a los que avisa de un jugador sin equipo, y a los que brilla
+duo-distancia-aviso: 150
+duo-distancia-brillo: 50
+# Skins intercambiadas, cambian cada episodio impar
+cambiar-skins: true
+
 # Al empezar a reducir: saca a la gente del Nether/End y bloquea portales
 cerrar-nether-al-reducir: true
 # Tiempo sin recibir dano tras el teleport inicial

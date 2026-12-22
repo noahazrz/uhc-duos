@@ -1,1 +1,1 @@
-rootProject.name = "UHC"
+rootProject.name = "UHC-Duos"

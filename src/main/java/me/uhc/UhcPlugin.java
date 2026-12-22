@@ -14,10 +14,16 @@ public final class UhcPlugin extends JavaPlugin {
         getConfig().addDefault("proteccion-inicial", "30s");
         getConfig().addDefault("dm-proteccion", "10s");
         getConfig().addDefault("pvp-desactivado", "0s");
+        getConfig().addDefault("duracion-episodio", "25m");
+        getConfig().addDefault("duo-episodio-azar", 7);
+        getConfig().addDefault("duo-distancia-aviso", 150);
+        getConfig().addDefault("duo-distancia-brillo", 50);
+        getConfig().addDefault("cambiar-skins", true);
         getConfig().options().copyDefaults(true);
         saveConfig();
         game = new UhcGame(this);
         getServer().getPluginManager().registerEvents(game, this);
+        getServer().getPluginManager().registerEvents(game.duos(), this);
 
         UhcCommand command = new UhcCommand(this, game);
         PluginCommand uhc = getCommand("uhc");

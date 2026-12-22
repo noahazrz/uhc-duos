@@ -202,24 +202,22 @@ final class UhcCommand implements TabExecutor {
                     return;
                 }
             }
-            case "margen", "dano-borde", "colchon-borde", "dm-margen", "dm-dano-altura" -> {
+            case "duo-distancia-aviso", "duo-distancia-brillo", "margen", "dano-borde", "colchon-borde", "dm-margen", "dm-dano-altura" -> {
                 Double n = number(raw);
                 value = n != null && n >= 0 ? n : null;
             }
-            case "aviso-borde", "tamano-equipo" -> {
+            case "aviso-borde", "duo-episodio-azar" -> {
                 Double n = number(raw);
                 value = n != null && n >= 0 ? n.intValue() : null;
             }
             case "tiempo-antes-de-reducir", "duracion-reduccion", "proteccion-inicial",
-                    "dm-duracion", "dm-proteccion", "pvp-desactivado" ->
+                    "dm-duracion", "dm-proteccion", "pvp-desactivado", "duracion-episodio" ->
                     value = Times.parse(raw) >= 0 ? raw : null;
-            case "curacion-natural", "limpiar-inventario", "cerrar-nether-al-reducir" ->
+            case "curacion-natural", "limpiar-inventario", "cerrar-nether-al-reducir", "cambiar-skins" ->
                     value = raw.equalsIgnoreCase("true") || raw.equalsIgnoreCase("false")
                             ? Boolean.valueOf(raw) : null;
             case "dificultad" -> value = List.of("PEACEFUL", "EASY", "NORMAL", "HARD")
                     .contains(raw.toUpperCase()) ? raw.toUpperCase() : null;
-            case "sin-equipo" -> value = List.of("solo", "espectador")
-                    .contains(raw.toLowerCase()) ? raw.toLowerCase() : null;
             default -> value = raw;
         }
         if (value == null) {

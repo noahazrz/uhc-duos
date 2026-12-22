@@ -1,21 +1,22 @@
-# UHC para Paper 26.3
+# UHC Duos para Paper 26.3
 
 ## Compilar (Arch)
     sudo pacman -S --needed jdk25-openjdk gradle
-    cd uhc
+    cd uhc-duos
     JAVA_HOME=/usr/lib/jvm/java-25-openjdk gradle build
 
-El jar queda en build/libs/UHC-1.0.0.jar. Copialo a plugins/ y reinicia el servidor.
+El jar queda en build/libs/UHC-Duos-1.0.0.jar. Copialo a plugins/ y reinicia el servidor.
 
-## Preparar los equipos
-    /team add rojo
-    /team join rojo Pepe
-    /team join rojo Juan
-    /team modify rojo color red
-    /team modify rojo friendlyFire false   (opcional)
-
-Luego: /uhc start
+## Duos
+No hace falta /team. Entrad y haced `/uhc start`: todos empiezan solos y lejos unos de otros.
 Quien este en modo espectador al empezar no juega.
+
+- A menos de 150 bloques de otro jugador libre sale la distancia; a menos de 50 los dos brillan.
+- El primero que hace clic derecho al otro escribe el nombre del equipo en una ventana.
+- Los nombres van ocultos (cabeza, tabulador y chat) y las skins cambian cada episodio impar.
+- En el episodio 7 se empareja al azar a quien siga solo.
+
+Las skins solo cambian con el servidor en online-mode=true.
 
 ## Comandos (solo OP)
     /uhc start | stop | pausa | reanudar | estado

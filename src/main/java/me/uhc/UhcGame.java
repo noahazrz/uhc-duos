@@ -31,7 +31,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.potion.PotionEffect;
-import org.bukkit.scoreboard.Team;
 
 import java.io.File;
 import java.io.IOException;
@@ -78,9 +77,57 @@ final class UhcGame implements Listener {
     /** Limites de altura actuales de la deathmatch. */
     private double low;
     private double high;
+    /** Segundos jugados (sin pausas), para contar episodios. */
+    private long elapsed;
+    private int episode;
+    private boolean pairedAtRandom;
+    private final Duos duos;
 
     UhcGame(UhcPlugin plugin) {
         this.plugin = plugin;
+        this.duos = new Duos(plugin, this);
+    }
+
+    // ------------------------------------------------------------------ duos
+
+    Duos duos() {
+        return duos;
+    }
+
+    Set<UUID> participantIds() {
+        return Set.copyOf(participants.keySet());
+    }
+
+    /** Participante vivo que todavia no tiene equipo. */
+    boolean free(UUID id) {
+        return running() && alive(id) && participants.get(id).startsWith("solo:");
+    }
+
+    void assign(UUID id, String team) {
+        participants.put(id, team);
+    }
+
+    void teamsChanged() {
+        checkWinner();
+        save();
+    }
+
+    private void advanceEpisode() {
+        elapsed++;
+        long length = Math.max(60, seconds("duracion-episodio", 1500));
+        int current = (int) (elapsed / length) + 1;
+        if (current == episode) {
+            return;
+        }
+        episode = current;
+        broadcast("Empieza el episodio " + episode + ".", NamedTextColor.AQUA);
+        if (episode % 2 == 1) {
+            duos.shuffleSkins();
+        }
+        if (!pairedAtRandom && episode >= plugin.getConfig().getInt("duo-episodio-azar", 7)) {
+            pairedAtRandom = true;
+            duos.pairRemaining();
+        }
     }
 
     // ------------------------------------------------------------------ estado
@@ -97,7 +144,7 @@ final class UhcGame implements Listener {
         return remaining;
     }
 
-    private boolean running() {
+    boolean running() {
         return phase == Phase.JUGANDO || phase == Phase.REDUCIENDO || phase == Phase.FINAL
                 || phase == Phase.DEATHMATCH;
     }
@@ -128,34 +175,16 @@ final class UhcGame implements Listener {
         if (phase != Phase.PARADO) {
             return "Ya hay una partida. Usa /uhc stop primero.";
         }
-        boolean soloAllowed = !"espectador".equalsIgnoreCase(plugin.getConfig().getString("sin-equipo"));
+        // En duos todos empiezan solos; los equipos se forman dentro de la partida
         Map<String, List<Player>> teams = new LinkedHashMap<>();
-        List<Player> spectators = new ArrayList<>();
-
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player.getGameMode() == GameMode.SPECTATOR) {
-                continue;
-            }
-            Team team = Bukkit.getScoreboardManager().getMainScoreboard().getEntryTeam(player.getName());
-            if (team != null) {
-                teams.computeIfAbsent("team:" + team.getName(), k -> new ArrayList<>()).add(player);
-            } else if (soloAllowed) {
-                teams.computeIfAbsent("solo:" + player.getUniqueId(), k -> new ArrayList<>()).add(player);
-            } else {
-                spectators.add(player);
+            if (player.getGameMode() != GameMode.SPECTATOR) {
+                teams.put("solo:" + player.getUniqueId(), new ArrayList<>(List.of(player)));
             }
         }
         if (teams.isEmpty()) {
             return "No hay jugadores para empezar.";
         }
-
-        int maxSize = plugin.getConfig().getInt("tamano-equipo", 2);
-        teams.forEach((key, members) -> {
-            if (members.size() > maxSize) {
-                broadcast("Aviso: el equipo " + key.substring(5) + " tiene " + members.size() + " jugadores.",
-                        NamedTextColor.YELLOW);
-            }
-        });
 
         phase = Phase.PREPARANDO;
         paused = false;
@@ -165,7 +194,6 @@ final class UhcGame implements Listener {
         pending.clear();
         pendingDm.clear();
         preparingDm = false;
-        spectators.forEach(p -> p.setGameMode(GameMode.SPECTATOR));
         teams.forEach((key, members) -> members.forEach(p -> participants.put(p.getUniqueId(), key)));
 
         World world = world();
@@ -178,7 +206,7 @@ final class UhcGame implements Listener {
         List<Spread.Point> points = Spread.generate(teams.size(), half, random);
         Collections.shuffle(points, random);
         if (points.size() > 1) {
-            broadcast("Separacion minima entre equipos: " + Math.round(Spread.minDistance(points)) + " bloques.",
+            broadcast("Separacion minima entre jugadores: " + Math.round(Spread.minDistance(points)) + " bloques.",
                     NamedTextColor.GRAY);
         }
         broadcast("Buscando sitios seguros y generando terreno...", NamedTextColor.YELLOW);
@@ -227,6 +255,11 @@ final class UhcGame implements Listener {
         }
 
         phase = Phase.JUGANDO;
+        elapsed = 0;
+        episode = 1;
+        pairedAtRandom = false;
+        duos.start();
+        duos.shuffleSkins();
         total = seconds("tiempo-antes-de-reducir", 7200);
         remaining = total;
         protectedUntil = System.currentTimeMillis() + seconds("proteccion-inicial", 30) * 1000;
@@ -556,6 +589,9 @@ final class UhcGame implements Listener {
                 broadcast("El PvP esta activado. Buena suerte!", NamedTextColor.RED);
             }
         }
+        if (!paused) {
+            advanceEpisode();
+        }
         if (phase == Phase.DEATHMATCH) {
             if (!paused && remaining > 0) {
                 remaining--;
@@ -584,6 +620,10 @@ final class UhcGame implements Listener {
                     || remaining == 300 || remaining == 60 || remaining == 10)) {
                 broadcast("El borde se cerrara en " + Times.format(remaining) + ".", NamedTextColor.GOLD);
             }
+        }
+        // En la deathmatch la barra de accion la usa el aviso de altura
+        if (phase != Phase.DEATHMATCH) {
+            duos.tick();
         }
         updateBar();
         if (++saveCounter >= 15) {
@@ -767,6 +807,7 @@ final class UhcGame implements Listener {
         }
         phase = Phase.PARADO;
         paused = false;
+        duos.reset();
         participants.clear();
         dead.clear();
         pending.clear();
@@ -788,6 +829,9 @@ final class UhcGame implements Listener {
         state.set("fase", running() ? phase.name() : Phase.PARADO.name());
         state.set("restante", remaining);
         state.set("total", total);
+        state.set("jugado", elapsed);
+        state.set("episodio", episode);
+        state.set("azar-hecho", pairedAtRandom);
         state.set("pvp-restante", pvpRemaining);
         state.set("ganador-anunciado", winnerAnnounced);
         participants.forEach((id, team) -> state.set("jugadores." + id, team));
@@ -817,6 +861,9 @@ final class UhcGame implements Listener {
         paused = true;
         remaining = state.getLong("restante");
         total = state.getLong("total");
+        elapsed = state.getLong("jugado");
+        episode = state.getInt("episodio", 1);
+        pairedAtRandom = state.getBoolean("azar-hecho");
         pvpRemaining = state.getLong("pvp-restante");
         winnerAnnounced = state.getBoolean("ganador-anunciado");
         var players = state.getConfigurationSection("jugadores");
@@ -865,7 +912,7 @@ final class UhcGame implements Listener {
 
     // ------------------------------------------------------------------ eventos
 
-    private boolean alive(UUID id) {
+    boolean alive(UUID id) {
         return participants.containsKey(id) && !dead.contains(id);
     }
 
@@ -899,6 +946,7 @@ final class UhcGame implements Listener {
         Player player = event.getEntity();
         if (running() && alive(player.getUniqueId())) {
             dead.add(player.getUniqueId());
+            duos.reveal(player);
             checkWinner();
             save();
         }
@@ -923,6 +971,7 @@ final class UhcGame implements Listener {
             player.setGameMode(GameMode.SPECTATOR);
             return;
         }
+        duos.conceal(player);
         Location location = pending.remove(player.getUniqueId());
         Location deathmatch = pendingDm.remove(player.getUniqueId());
         if (location != null) {
