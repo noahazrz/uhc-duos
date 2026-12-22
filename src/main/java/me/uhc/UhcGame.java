@@ -211,7 +211,10 @@ final class UhcGame implements Listener {
             futures.add(findSafe(world, x, z, 8, centerX, centerZ, area / 2 - 2));
         }
 
-        CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).whenComplete((ignored, error) ->
+        // El reparto espera tambien a que las skins esten cambiadas
+        CompletableFuture<Void> skins = duos.hideSkins();
+        CompletableFuture.allOf(skins, CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)))
+                .whenComplete((ignored, error) ->
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (thisMatch != match || phase != Phase.PREPARANDO) {
                         return;

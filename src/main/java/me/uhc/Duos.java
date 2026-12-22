@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /** Duos que se forman dentro de la partida, con skins y nombres ocultos. */
 final class Duos implements Listener {
@@ -64,26 +65,22 @@ final class Duos implements Listener {
 
     // ------------------------------------------------------------------ partida
 
-    /** Al empezar: nadie tiene equipo y se ocultan nombres y skins. */
-    void start() {
+    /**
+     * Borra lo anterior y cambia las skins ANTES del teleport, porque SkinsRestorer
+     * recarga al jugador y despues parece un clear con tp. Termina cuando ya esta hecho.
+     */
+    CompletableFuture<Void> hideSkins() {
         reset();
-        for (UUID id : game.participantIds()) {
-            Player player = Bukkit.getPlayer(id);
-            if (player != null) {
-                conceal(player);
-            }
-        }
-        loadSkin();
-    }
-
-    private void loadSkin() {
+        CompletableFuture<Void> done = new CompletableFuture<>();
         if (!plugin.getConfig().getBoolean("ocultar-skins", true)) {
-            return;
+            done.complete(null);
+            return done;
         }
         if (!Bukkit.getPluginManager().isPluginEnabled("SkinsRestorer")) {
             Bukkit.broadcast(Component.text("[UHC] Falta SkinsRestorer: las skins no se ocultan.",
                     NamedTextColor.RED));
-            return;
+            done.complete(null);
+            return done;
         }
         if (skins == null) {
             skins = new Skins(plugin);
@@ -92,16 +89,31 @@ final class Duos implements Listener {
             if (!ok) {
                 Bukkit.broadcast(Component.text("[UHC] No se pudo cargar la skin oculta, mira la consola.",
                         NamedTextColor.RED));
+                done.complete(null);
                 return;
             }
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                hideSkin(player);
+            try {
+                Bukkit.getOnlinePlayers().forEach(this::hideSkin);
+            } finally {
+                // Margen para que termine la recarga antes del teleport
+                Bukkit.getScheduler().runTaskLater(plugin, () -> done.complete(null), 40L);
             }
         });
+        return done;
+    }
+
+    /** Al empezar: se ocultan los nombres (las skins ya estan puestas). */
+    void start() {
+        for (UUID id : game.participantIds()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) {
+                hideName(player);
+            }
+        }
     }
 
     private void hideSkin(Player player) {
-        if (skins == null || !game.running() || !game.alive(player.getUniqueId())
+        if (skins == null || game.phase() == UhcGame.Phase.PARADO || !game.alive(player.getUniqueId())
                 || !plugin.getConfig().getBoolean("ocultar-skins", true)) {
             return;
         }
@@ -126,20 +138,25 @@ final class Duos implements Listener {
         }
     }
 
-    /** Oculta nombre (cabeza y tabulador) y skin. */
+    /** Para quien entra a mitad de partida: oculta nombre y skin. */
     void conceal(Player player) {
-        Team team = board().getEntryTeam(player.getName());
-        if (team == null || !team.getName().startsWith("duo_")) {
-            hiddenTeam().addEntry(player.getName());
-        }
-        player.playerListName(Component.text("??????", NamedTextColor.GRAY)
-                .decorate(TextDecoration.OBFUSCATED));
+        hideName(player);
         // Con retraso: SkinsRestorer pone la skin propia al entrar
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
                 hideSkin(player);
             }
         }, 40L);
+    }
+
+    /** Oculta el nombre sobre la cabeza y en el tabulador. */
+    private void hideName(Player player) {
+        Team team = board().getEntryTeam(player.getName());
+        if (team == null || !team.getName().startsWith("duo_")) {
+            hiddenTeam().addEntry(player.getName());
+        }
+        player.playerListName(Component.text("??????", NamedTextColor.GRAY)
+                .decorate(TextDecoration.OBFUSCATED));
     }
 
     /** Devuelve la skin y el nombre reales (al morir o al acabar). */
