@@ -891,6 +891,7 @@ final class UhcGame implements Listener {
         if (borderMoving()) {
             freezeBorder();
         }
+        duos.loadSkins();
         updateBar();
         plugin.getLogger().info("Partida recuperada en pausa. Usa /uhc reanudar.");
     }

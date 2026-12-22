@@ -74,6 +74,11 @@ final class Duos implements Listener {
      */
     CompletableFuture<Void> hideSkins() {
         reset();
+        return loadSkins();
+    }
+
+    /** Carga la skin oculta y se la pone a los vivos. Tambien al recuperar una partida. */
+    CompletableFuture<Void> loadSkins() {
         CompletableFuture<Void> done = new CompletableFuture<>();
         if (!plugin.getConfig().getBoolean("ocultar-skins", true)) {
             done.complete(null);
@@ -130,6 +135,9 @@ final class Duos implements Listener {
         }
         remember(player);
         disguised.add(player.getUniqueId());
+        if (mates != null && skins.hidden() != null) {
+            mates.disguise(player.getUniqueId(), skins.hidden().getValue(), skins.hidden().getSignature());
+        }
         skins.hide(player);
     }
 
@@ -155,7 +163,11 @@ final class Duos implements Listener {
     /** Para quien entra a mitad de partida: oculta nombre y skin. */
     void conceal(Player player) {
         hideName(player);
-        // Con retraso: SkinsRestorer pone la skin propia al entrar
+        // Con PacketEvents la skin ya sale oculta desde el primer paquete
+        if (mates != null && disguised.contains(player.getUniqueId())) {
+            return;
+        }
+        // Si no, con retraso: SkinsRestorer pone la skin propia al entrar
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
                 hideSkin(player);

@@ -49,6 +49,10 @@ final class Skins {
         });
     }
 
+    SkinProperty hidden() {
+        return hidden;
+    }
+
     /** Pone la skin oculta sin guardarla como skin del jugador. */
     void hide(Player player) {
         if (hidden != null) {

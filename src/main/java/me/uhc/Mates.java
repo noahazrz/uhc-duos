@@ -11,11 +11,13 @@ import org.bukkit.entity.Player;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Hace que cada jugador vea la skin real de su companero, y solo de el.
+ * Reescribe las skins al enviarlas: el companero se ve real y el resto de ocultos
+ * con la skin falsa, tambien en el instante en que alguien se reconecta.
  * Unico punto que toca PacketEvents: solo se crea si el plugin esta instalado.
  */
 final class Mates extends PacketListenerAbstract {
@@ -26,6 +28,10 @@ final class Mates extends PacketListenerAbstract {
     private final UhcPlugin plugin;
     /** Quien mira -> su companero. Se lee desde los hilos de red. */
     private final Map<UUID, Mate> mates = new ConcurrentHashMap<>();
+
+    /** Jugadores que llevan la skin oculta. */
+    private final Set<UUID> disguised = ConcurrentHashMap.newKeySet();
+    private volatile TextureProperty fake;
 
     Mates(UhcPlugin plugin) {
         this.plugin = plugin;
@@ -38,20 +44,31 @@ final class Mates extends PacketListenerAbstract {
             return;
         }
         UUID viewer = event.getUser().getUUID();
-        Mate mate = viewer == null ? null : mates.get(viewer);
-        if (mate == null) {
+        if (viewer == null) {
             return;
         }
+        Mate mate = mates.get(viewer);
         WrapperPlayServerPlayerInfoUpdate packet = new WrapperPlayServerPlayerInfoUpdate(event);
         if (!packet.getActions().contains(WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER)) {
             return;
         }
         for (WrapperPlayServerPlayerInfoUpdate.PlayerInfo info : packet.getEntries()) {
-            if (mate.id().equals(info.getProfileId())) {
-                info.getGameProfile().setTextureProperties(List.of(mate.skin()));
+            TextureProperty skin = null;
+            if (mate != null && mate.id().equals(info.getProfileId())) {
+                skin = mate.skin();
+            } else if (disguised.contains(info.getProfileId())) {
+                skin = fake;
+            }
+            if (skin != null) {
+                info.getGameProfile().setTextureProperties(List.of(skin));
                 event.markForReEncode(true);
             }
         }
+    }
+
+    void disguise(UUID id, String value, String signature) {
+        fake = new TextureProperty("textures", value, signature);
+        disguised.add(id);
     }
 
     boolean shows(Player viewer, Player other) {
@@ -72,11 +89,13 @@ final class Mates extends PacketListenerAbstract {
     }
 
     void forget(UUID id) {
+        disguised.remove(id);
         mates.remove(id);
         mates.values().removeIf(m -> m.id().equals(id));
     }
 
     void clear() {
+        disguised.clear();
         mates.clear();
     }
 }
