@@ -9,6 +9,8 @@ import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentLike;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -24,6 +26,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.potion.PotionEffect;
@@ -504,7 +507,7 @@ final class Duos implements Listener {
         }
         announceMate(first, second);
         announceMate(second, first);
-        Bukkit.broadcast(Component.text("[UHC] Se ha formado el equipo " + name + ".", NamedTextColor.GOLD));
+        Bukkit.broadcast(Component.text("[UHC] ¡Se ha creado un equipo!", NamedTextColor.GOLD));
         game.teamsChanged();
     }
 
@@ -532,6 +535,22 @@ final class Duos implements Listener {
                 .append(Component.text("??????").decorate(TextDecoration.OBFUSCATED))
                 .append(Component.text("> "))
                 .append(message));
+    }
+
+    // ------------------------------------------------------------------ logros
+
+    /** El aviso de logro sale con el nombre censurado. */
+    @EventHandler
+    public void onAdvancement(PlayerAdvancementDoneEvent event) {
+        if (!game.alive(event.getPlayer().getUniqueId()) || !game.running()) {
+            return;
+        }
+        if (event.message() instanceof TranslatableComponent text && !text.arguments().isEmpty()) {
+            // El primer argumento del mensaje es el nombre del jugador
+            List<ComponentLike> args = new ArrayList<>(text.arguments());
+            args.set(0, Component.text("??????").decorate(TextDecoration.OBFUSCATED));
+            event.message(text.arguments(args));
+        }
     }
 
     private static Scoreboard board() {
