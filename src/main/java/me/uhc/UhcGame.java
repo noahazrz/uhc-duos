@@ -953,9 +953,30 @@ final class UhcGame implements Listener {
             // Sin nombres en el mensaje de muerte
             event.deathMessage(Component.text("Ha muerto un jugador.", NamedTextColor.RED));
             duos.reveal(player);
+            announceEliminated(participants.get(player.getUniqueId()));
             checkWinner();
             save();
         }
+    }
+
+    /** Si no queda nadie vivo del equipo, lo anuncia con sus jugadores. */
+    private void announceEliminated(String key) {
+        if (!key.startsWith("team:") || participants.entrySet().stream()
+                .anyMatch(e -> e.getValue().equals(key) && !dead.contains(e.getKey()))) {
+            return;
+        }
+        org.bukkit.scoreboard.Team team = Bukkit.getScoreboardManager().getMainScoreboard()
+                .getTeam(key.substring("team:".length()));
+        if (team == null) {
+            return;
+        }
+        List<String> names = participants.entrySet().stream()
+                .filter(e -> e.getValue().equals(key))
+                .map(e -> Bukkit.getOfflinePlayer(e.getKey()).getName())
+                .toList();
+        Bukkit.broadcast(Component.text("[UHC] Ha sido eliminado el equipo ", NamedTextColor.GOLD)
+                .append(team.displayName())
+                .append(Component.text(" - " + String.join(" y ", names), NamedTextColor.GOLD)));
     }
 
     @EventHandler
