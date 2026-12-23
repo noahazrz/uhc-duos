@@ -216,6 +216,9 @@ final class UhcGame implements Listener {
             futures.add(findSafe(world, x, z, 8, centerX, centerZ, area / 2 - 2));
         }
 
+        // Se limpia ya, no al teletransportar: asi se conserva lo que se de despues de /uhc start
+        teams.values().forEach(members -> members.forEach(this::prepare));
+
         // El reparto espera tambien a que las skins esten cambiadas
         CompletableFuture<Void> skins = duos.hideSkins();
         CompletableFuture.allOf(skins, CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)))
@@ -245,7 +248,7 @@ final class UhcGame implements Listener {
             Location location = locations.get(i);
             for (Player player : groups.get(i)) {
                 if (player.isOnline()) {
-                    prepare(player);
+                    refresh(player);
                     player.teleportAsync(location);
                 } else {
                     pending.put(player.getUniqueId(), location);
@@ -283,6 +286,11 @@ final class UhcGame implements Listener {
             player.removePotionEffect(effect.getType());
         }
         player.setGameMode(GameMode.SURVIVAL);
+        refresh(player);
+    }
+
+    /** Vida y comida al maximo sin tocar inventario ni efectos. */
+    private void refresh(Player player) {
         AttributeInstance maxHealth = player.getAttribute(Attribute.MAX_HEALTH);
         player.setHealth(maxHealth != null ? maxHealth.getValue() : 20.0);
         player.setFoodLevel(20);
@@ -973,7 +981,7 @@ final class UhcGame implements Listener {
         Location location = pending.remove(player.getUniqueId());
         Location deathmatch = pendingDm.remove(player.getUniqueId());
         if (location != null) {
-            prepare(player);
+            refresh(player);
         }
         if (deathmatch != null) {
             sendToDeathmatch(player, deathmatch);
