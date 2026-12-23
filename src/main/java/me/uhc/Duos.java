@@ -148,6 +148,11 @@ final class Duos implements Listener {
         disguised.add(player.getUniqueId());
         if (mates != null && skins.hidden() != null) {
             mates.disguise(player.getUniqueId(), skins.hidden().getValue(), skins.hidden().getSignature());
+            // Antes de hide(): el paquete con el que se recarga a si mismo ya lleva su skin
+            ProfileProperty own = originals.get(player.getUniqueId());
+            if (own != null) {
+                mates.self(player.getUniqueId(), own.getValue(), own.getSignature());
+            }
         }
         skins.hide(player);
     }

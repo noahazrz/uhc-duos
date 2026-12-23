@@ -66,6 +66,12 @@ final class Mates extends PacketListenerAbstract {
         disguised.add(id);
     }
 
+    /** Cada uno se ve a si mismo con su skin real; los demas le siguen viendo oculto. */
+    void self(UUID id, String value, String signature) {
+        real.computeIfAbsent(id, k -> new ConcurrentHashMap<>())
+                .put(id, new TextureProperty("textures", value, signature));
+    }
+
     boolean shows(Player viewer, Player other) {
         return real.getOrDefault(viewer.getUniqueId(), Map.of()).containsKey(other.getUniqueId());
     }
