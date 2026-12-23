@@ -206,10 +206,15 @@ final class Duos implements Listener {
         if (originals.containsKey(player.getUniqueId())) {
             return;
         }
-        player.getPlayerProfile().getProperties().stream()
+        ProfileProperty own = player.getPlayerProfile().getProperties().stream()
                 .filter(p -> p.getName().equals("textures"))
+                // La skin oculta no cuenta como propia
+                .filter(p -> skins.hidden() == null || !p.getValue().equals(skins.hidden().getValue()))
                 .findFirst()
-                .ifPresent(p -> originals.put(player.getUniqueId(), p));
+                .orElseGet(skins::steve);
+        if (own != null) {
+            originals.put(player.getUniqueId(), own);
+        }
     }
 
     // ------------------------------------------------------------------ cada segundo
@@ -362,8 +367,8 @@ final class Duos implements Listener {
         team.displayName(Component.text(name));
         team.color(COLORS[(number - 1) % COLORS.length]);
         team.setAllowFriendlyFire(false);
-        // Solo tu companero ve tu nombre sobre la cabeza
-        team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.FOR_OWN_TEAM);
+        // Solo tu companero ve tu nombre sobre la cabeza (FOR_OTHER_TEAMS = oculto a los otros equipos)
+        team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.FOR_OTHER_TEAMS);
         for (UUID id : List.of(first, second)) {
             String playerName = Bukkit.getOfflinePlayer(id).getName();
             if (playerName != null) {

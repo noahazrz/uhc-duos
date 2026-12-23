@@ -1,5 +1,6 @@
 package me.uhc;
 
+import com.destroystokyo.paper.profile.ProfileProperty;
 import net.skinsrestorer.api.SkinsRestorer;
 import net.skinsrestorer.api.SkinsRestorerProvider;
 import net.skinsrestorer.api.property.InputDataResult;
@@ -17,6 +18,8 @@ final class Skins {
     private final SkinsRestorer api = SkinsRestorerProvider.get();
     private SkinProperty hidden;
     private String loaded;
+    /** Para quien no tiene skin propia (no premium). */
+    private SkinProperty steve;
 
     Skins(UhcPlugin plugin) {
         this.plugin = plugin;
@@ -39,10 +42,22 @@ final class Skins {
                 plugin.getLogger().warning("No se pudo cargar la skin " + input + ": " + e.getMessage());
             }
             SkinProperty skin = found;
+            SkinProperty fallback = null;
+            try {
+                // Cuenta oficial de Mojang con la skin de Steve
+                fallback = api.getSkinStorage().findOrCreateSkinData("MHF_Steve")
+                        .map(InputDataResult::getProperty).orElse(null);
+            } catch (Exception e) {
+                plugin.getLogger().warning("No se pudo cargar la skin de Steve: " + e.getMessage());
+            }
+            SkinProperty loadedSteve = fallback;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (skin != null) {
                     hidden = skin;
                     loaded = input;
+                }
+                if (loadedSteve != null) {
+                    steve = loadedSteve;
                 }
                 done.accept(skin != null);
             });
@@ -51,6 +66,11 @@ final class Skins {
 
     SkinProperty hidden() {
         return hidden;
+    }
+
+    /** La skin de Steve, o null si no se pudo cargar. */
+    ProfileProperty steve() {
+        return steve == null ? null : new ProfileProperty("textures", steve.getValue(), steve.getSignature());
     }
 
     /** Pone la skin oculta sin guardarla como skin del jugador. */
