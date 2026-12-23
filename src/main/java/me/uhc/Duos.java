@@ -14,10 +14,16 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.potion.PotionEffect;
@@ -60,10 +66,15 @@ final class Duos implements Listener {
     private Skins skins;
     private Mates mates;
     private long nextReservation;
+    /** Quien mira -> jugadores de otros equipos que ha descubierto. */
+    private final Map<UUID, Set<UUID>> found = new HashMap<>();
+    /** Nombre flotante de cada descubierto; solo lo ven quienes lo descubrieron. */
+    private final Map<UUID, TextDisplay> tags = new HashMap<>();
 
     Duos(UhcPlugin plugin, UhcGame game) {
         this.plugin = plugin;
         this.game = game;
+        Bukkit.getScheduler().runTaskTimer(plugin, this::moveTags, 1L, 1L);
     }
 
     // ------------------------------------------------------------------ partida
@@ -144,6 +155,9 @@ final class Duos implements Listener {
     /** Borra equipos y devuelve skins y nombres. */
     void reset() {
         reservations.clear();
+        found.clear();
+        tags.values().forEach(TextDisplay::remove);
+        tags.clear();
         if (mates != null) {
             mates.clear();
         }
@@ -187,6 +201,11 @@ final class Duos implements Listener {
 
     /** Devuelve la skin y el nombre reales (al morir o al acabar). */
     void reveal(Player player) {
+        found.values().forEach(set -> set.remove(player.getUniqueId()));
+        TextDisplay tag = tags.remove(player.getUniqueId());
+        if (tag != null) {
+            tag.remove();
+        }
         if (mates != null) {
             mates.forget(player.getUniqueId());
         }
@@ -222,6 +241,7 @@ final class Duos implements Listener {
     /** Muestra la distancia al jugador libre mas cercano y aplica el brillo. */
     void tick() {
         showMates();
+        showFoundSkins();
         long now = System.currentTimeMillis();
         reservations.values().removeIf(r -> r.expires() < now);
         double detect = plugin.getConfig().getDouble("duo-distancia-aviso", 150);
@@ -265,6 +285,101 @@ final class Duos implements Listener {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ descubrir
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHit(EntityDamageByEntityEvent event) {
+        if (!game.running() || !(event.getEntity() instanceof Player victim)) {
+            return;
+        }
+        Player attacker = null;
+        if (event.getDamager() instanceof Player p) {
+            attacker = p;
+        } else if (event.getDamager() instanceof Projectile projectile
+                && projectile.getShooter() instanceof Player p) {
+            attacker = p;
+        }
+        if (attacker == null || attacker.equals(victim)) {
+            return;
+        }
+        String team = game.teamOf(attacker.getUniqueId());
+        String other = game.teamOf(victim.getUniqueId());
+        if (team == null || other == null || team.equals(other)) {
+            return;
+        }
+        for (UUID id : game.participantIds()) {
+            if (team.equals(game.teamOf(id))
+                    && found.computeIfAbsent(id, k -> new HashSet<>()).add(victim.getUniqueId())) {
+                Player member = Bukkit.getPlayer(id);
+                if (member != null) {
+                    member.sendMessage(Component.text("[UHC] ¡Has descubierto a " + victim.getName() + "!",
+                            NamedTextColor.GOLD));
+                    member.playSound(member, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+                }
+            }
+        }
+        showFoundSkins();
+    }
+
+    private void showFoundSkins() {
+        if (mates == null) {
+            return;
+        }
+        found.forEach((viewerId, targets) -> {
+            Player viewer = Bukkit.getPlayer(viewerId);
+            if (viewer == null || !game.alive(viewerId)) {
+                return;
+            }
+            for (UUID id : targets) {
+                Player target = Bukkit.getPlayer(id);
+                ProfileProperty skin = originals.get(id);
+                if (target != null && skin != null && disguised.contains(id) && !mates.shows(viewer, target)) {
+                    mates.show(viewer, target, skin.getValue(), skin.getSignature());
+                }
+            }
+        });
+    }
+
+    /** Cada tick: el nombre sigue a su jugador. */
+    private void moveTags() {
+        found.forEach((viewerId, targets) -> {
+            Player viewer = Bukkit.getPlayer(viewerId);
+            for (UUID id : targets) {
+                Player target = Bukkit.getPlayer(id);
+                TextDisplay tag = tags.get(id);
+                if (target == null || target.isDead()) {
+                    if (tag != null) {
+                        tag.remove();
+                    }
+                    continue;
+                }
+                Location above = target.getLocation().add(0, target.getHeight() + 0.3, 0);
+                above.setYaw(0);
+                above.setPitch(0);
+                if (tag == null || !tag.isValid() || !tag.getWorld().equals(above.getWorld())) {
+                    if (tag != null) {
+                        tag.remove();
+                    }
+                    tag = above.getWorld().spawn(above, TextDisplay.class, display -> {
+                        display.text(Component.text(target.getName(), NamedTextColor.WHITE));
+                        display.setBillboard(Display.Billboard.CENTER);
+                        display.setVisibleByDefault(false);
+                        display.setPersistent(false);
+                        display.setTeleportDuration(1);
+                    });
+                    tags.put(id, tag);
+                } else {
+                    tag.teleport(above);
+                }
+                // Agachado o invisible no se le delata
+                tag.setViewRange(target.isSneaking() || target.isInvisible() ? 0f : 1f);
+                if (viewer != null) {
+                    viewer.showEntity(plugin, tag);
+                }
+            }
+        });
     }
 
     private void announceMate(UUID id, UUID mate) {

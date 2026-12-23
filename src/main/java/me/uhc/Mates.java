@@ -22,12 +22,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class Mates extends PacketListenerAbstract {
 
-    private record Mate(UUID id, TextureProperty skin) {
-    }
-
     private final UhcPlugin plugin;
-    /** Quien mira -> su companero. Se lee desde los hilos de red. */
-    private final Map<UUID, Mate> mates = new ConcurrentHashMap<>();
+    /** Quien mira -> skins reales que ve (companero y descubiertos). Se lee desde los hilos de red. */
+    private final Map<UUID, Map<UUID, TextureProperty>> real = new ConcurrentHashMap<>();
 
     /** Jugadores que llevan la skin oculta. */
     private final Set<UUID> disguised = ConcurrentHashMap.newKeySet();
@@ -47,16 +44,14 @@ final class Mates extends PacketListenerAbstract {
         if (viewer == null) {
             return;
         }
-        Mate mate = mates.get(viewer);
+        Map<UUID, TextureProperty> seen = real.getOrDefault(viewer, Map.of());
         WrapperPlayServerPlayerInfoUpdate packet = new WrapperPlayServerPlayerInfoUpdate(event);
         if (!packet.getActions().contains(WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER)) {
             return;
         }
         for (WrapperPlayServerPlayerInfoUpdate.PlayerInfo info : packet.getEntries()) {
-            TextureProperty skin = null;
-            if (mate != null && mate.id().equals(info.getProfileId())) {
-                skin = mate.skin();
-            } else if (disguised.contains(info.getProfileId())) {
+            TextureProperty skin = seen.get(info.getProfileId());
+            if (skin == null && disguised.contains(info.getProfileId())) {
                 skin = fake;
             }
             if (skin != null) {
@@ -72,13 +67,12 @@ final class Mates extends PacketListenerAbstract {
     }
 
     boolean shows(Player viewer, Player other) {
-        Mate mate = mates.get(viewer.getUniqueId());
-        return mate != null && mate.id().equals(other.getUniqueId());
+        return real.getOrDefault(viewer.getUniqueId(), Map.of()).containsKey(other.getUniqueId());
     }
 
     void show(Player viewer, Player other, String value, String signature) {
-        mates.put(viewer.getUniqueId(), new Mate(other.getUniqueId(),
-                new TextureProperty("textures", value, signature)));
+        real.computeIfAbsent(viewer.getUniqueId(), k -> new ConcurrentHashMap<>())
+                .put(other.getUniqueId(), new TextureProperty("textures", value, signature));
         // Ocultar y volver a mostrar reenvia la skin
         viewer.hidePlayer(plugin, other);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -90,12 +84,12 @@ final class Mates extends PacketListenerAbstract {
 
     void forget(UUID id) {
         disguised.remove(id);
-        mates.remove(id);
-        mates.values().removeIf(m -> m.id().equals(id));
+        real.remove(id);
+        real.values().forEach(seen -> seen.remove(id));
     }
 
     void clear() {
         disguised.clear();
-        mates.clear();
+        real.clear();
     }
 }
