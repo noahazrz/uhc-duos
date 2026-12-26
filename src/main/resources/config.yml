@@ -35,6 +35,7 @@ duo-distancia-brillo: 50
 ocultar-skins: true
 skin-oculta: "Mynxed"
 # Locator bar para quien no tiene equipo antes de reducir (solo se ven entre ellos).
+# Los duos siempre se ven entre si (necesita PacketEvents).
 # Al empezar a reducir lo tienen todos, este como este esta opcion.
 locator-bar-sin-equipo: true
 

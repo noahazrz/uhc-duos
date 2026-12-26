@@ -47,6 +47,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 final class UhcGame implements Listener {
 
@@ -85,10 +86,15 @@ final class UhcGame implements Listener {
     private final Duos duos;
     /** Modificador que apaga el locator bar de un jugador. */
     private final NamespacedKey noLocator;
+    /** Filtro de quien ve a quien; null sin PacketEvents. */
+    private final Locator locator;
+    /** Jugadores a los que se les esta recargando el locator bar. */
+    private final Set<UUID> reloading = new HashSet<>();
 
     UhcGame(UhcPlugin plugin) {
         this.plugin = plugin;
         this.noLocator = new NamespacedKey(plugin, "sin_locator");
+        this.locator = Bukkit.getPluginManager().isPluginEnabled("packetevents") ? new Locator() : null;
         this.duos = new Duos(plugin, this);
     }
 
@@ -649,8 +655,8 @@ final class UhcGame implements Listener {
     }
 
     /**
-     * Antes de reducir solo tienen locator bar los jugadores sin equipo (y solo se ven
-     * entre ellos). Desde que el borde empieza a cerrarse lo tienen todos.
+     * Antes de reducir, quien no tiene equipo ve a los demas sin equipo y cada duo se ve
+     * entre si. Desde que el borde empieza a cerrarse todos ven a todos.
      */
     private void updateLocator() {
         Bukkit.getOnlinePlayers().forEach(this::updateLocator);
@@ -658,11 +664,40 @@ final class UhcGame implements Listener {
 
     private void updateLocator(Player player) {
         UUID id = player.getUniqueId();
-        boolean off = phase == Phase.JUGANDO && alive(id)
-                && !(free(id) && plugin.getConfig().getBoolean("locator-bar-sin-equipo", true));
+        boolean limited = phase == Phase.JUGANDO && alive(id);
+        boolean off = limited && free(id) && !plugin.getConfig().getBoolean("locator-bar-sin-equipo", true);
+        if (locator == null) {
+            // Sin PacketEvents no se puede filtrar: con equipo no hay locator bar
+            off = off || (limited && !free(id));
+        } else if (locator.filter(id, limited ? visibleTo(id) : null)) {
+            reloadLocator(player);
+        }
         // Transmitir = salir en el locator de otros; recibir = verlo
         setLocator(player, Attribute.WAYPOINT_TRANSMIT_RANGE, off);
-        setLocator(player, Attribute.WAYPOINT_RECEIVE_RANGE, off);
+        setLocator(player, Attribute.WAYPOINT_RECEIVE_RANGE, off || reloading.contains(id));
+    }
+
+    /** Sin equipo: los demas sin equipo. Con equipo: su companero. */
+    private Set<UUID> visibleTo(UUID id) {
+        boolean alone = free(id);
+        return participants.keySet().stream()
+                .filter(other -> !other.equals(id) && alive(other)
+                        && (alone ? free(other) : participants.get(id).equals(participants.get(other))))
+                .collect(Collectors.toSet());
+    }
+
+    /** Apaga y enciende la recepcion para que el servidor vuelva a enviar los puntos. */
+    private void reloadLocator(Player player) {
+        UUID id = player.getUniqueId();
+        if (reloading.add(id)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                reloading.remove(id);
+                Player online = Bukkit.getPlayer(id);
+                if (online != null) {
+                    updateLocator(online);
+                }
+            }, 5L);
+        }
     }
 
     private void setLocator(Player player, Attribute attribute, boolean off) {

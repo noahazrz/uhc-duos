@@ -17,6 +17,7 @@ Quien este en modo espectador al empezar no juega.
 - A la 1h45 de partida se empareja al azar a quien siga solo.
 
 Para ocultar las skins hace falta SkinsRestorer, y para ver la de tu companero, PacketEvents.
+Antes de reducir, cada duo se ve entre si en el locator bar (tambien necesita PacketEvents).
 
 ## Comandos (solo OP)
     /uhc start | stop | pausa | reanudar | estado
