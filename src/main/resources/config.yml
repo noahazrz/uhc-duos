@@ -34,6 +34,9 @@ duo-distancia-brillo: 50
 # Todos con la misma skin (necesita SkinsRestorer). Vale un nombre de cuenta o la URL de un png
 ocultar-skins: true
 skin-oculta: "Mynxed"
+# Locator bar para quien no tiene equipo antes de reducir (solo se ven entre ellos).
+# Al empezar a reducir lo tienen todos, este como este esta opcion.
+locator-bar-sin-equipo: true
 
 # Al empezar a reducir: saca a la gente del Nether/End y bloquea portales
 cerrar-nether-al-reducir: true

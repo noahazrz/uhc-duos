@@ -19,6 +19,7 @@ public final class UhcPlugin extends JavaPlugin {
         getConfig().addDefault("duo-distancia-brillo", 50);
         getConfig().addDefault("ocultar-skins", true);
         getConfig().addDefault("skin-oculta", "Mynxed");
+        getConfig().addDefault("locator-bar-sin-equipo", true);
         getConfig().options().copyDefaults(true);
         saveConfig();
         game = new UhcGame(this);

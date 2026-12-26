@@ -26,6 +26,7 @@ Para ocultar las skins hace falta SkinsRestorer, y para ver la de tu companero, 
     /uhc borde 500 5m          mueve el borde a mano (sin tiempo = al instante)
     /uhc area 3000             tamano inicial y zona de reparto
     /uhc final 50              tamano final
+    /uhc locator on|off        locator bar de quien no tiene equipo (al reducir lo ven todos)
     /uhc duracion 30m          cuanto tarda en cerrarse
     /uhc config                ver todas las opciones
     /uhc config <opcion> <valor>

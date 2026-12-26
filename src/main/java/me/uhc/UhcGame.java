@@ -11,11 +11,13 @@ import org.bukkit.GameRules;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.damage.DamageSource;
@@ -81,9 +83,12 @@ final class UhcGame implements Listener {
     private long elapsed;
     private boolean pairedAtRandom;
     private final Duos duos;
+    /** Modificador que apaga el locator bar de un jugador. */
+    private final NamespacedKey noLocator;
 
     UhcGame(UhcPlugin plugin) {
         this.plugin = plugin;
+        this.noLocator = new NamespacedKey(plugin, "sin_locator");
         this.duos = new Duos(plugin, this);
     }
 
@@ -112,6 +117,7 @@ final class UhcGame implements Listener {
     }
 
     void teamsChanged() {
+        updateLocator();
         checkWinner();
         save();
     }
@@ -271,6 +277,7 @@ final class UhcGame implements Listener {
         Title title = Title.title(Component.text("UHC", NamedTextColor.GOLD),
                 Component.text("Que empiece la partida", NamedTextColor.WHITE));
         Bukkit.getOnlinePlayers().forEach(p -> p.showTitle(title));
+        updateLocator();
         updateBar();
         save();
     }
@@ -367,6 +374,7 @@ final class UhcGame implements Listener {
         for (World world : Bukkit.getWorlds()) {
             world.setGameRule(GameRules.NATURAL_HEALTH_REGENERATION, regeneration);
             world.setDifficulty(difficulty);
+            world.setGameRule(GameRules.LOCATOR_BAR, true);
         }
     }
 
@@ -484,6 +492,7 @@ final class UhcGame implements Listener {
 
         protectedUntil = System.currentTimeMillis() + seconds("dm-proteccion", 10) * 1000;
         pvpRemaining = 0;
+        updateLocator();
         Title title = Title.title(Component.text("DEATHMATCH", NamedTextColor.RED),
                 Component.text("Altura final: " + plugin.getConfig().getInt("dm-low", 50) + " - "
                         + plugin.getConfig().getInt("dm-high", 90), NamedTextColor.WHITE));
@@ -558,6 +567,7 @@ final class UhcGame implements Listener {
         if (plugin.getConfig().getBoolean("cerrar-nether-al-reducir", true)) {
             Bukkit.getOnlinePlayers().forEach(this::bringBack);
         }
+        updateLocator();
         updateBar();
         save();
     }
@@ -630,10 +640,42 @@ final class UhcGame implements Listener {
         if (phase != Phase.DEATHMATCH) {
             duos.tick();
         }
+        updateLocator();
         updateBar();
         if (++saveCounter >= 15) {
             saveCounter = 0;
             save();
+        }
+    }
+
+    /**
+     * Antes de reducir solo tienen locator bar los jugadores sin equipo (y solo se ven
+     * entre ellos). Desde que el borde empieza a cerrarse lo tienen todos.
+     */
+    private void updateLocator() {
+        Bukkit.getOnlinePlayers().forEach(this::updateLocator);
+    }
+
+    private void updateLocator(Player player) {
+        UUID id = player.getUniqueId();
+        boolean off = phase == Phase.JUGANDO && alive(id)
+                && !(free(id) && plugin.getConfig().getBoolean("locator-bar-sin-equipo", true));
+        // Transmitir = salir en el locator de otros; recibir = verlo
+        setLocator(player, Attribute.WAYPOINT_TRANSMIT_RANGE, off);
+        setLocator(player, Attribute.WAYPOINT_RECEIVE_RANGE, off);
+    }
+
+    private void setLocator(Player player, Attribute attribute, boolean off) {
+        AttributeInstance range = player.getAttribute(attribute);
+        if (range == null || (range.getModifier(noLocator) != null) == off) {
+            return;
+        }
+        if (off) {
+            // Multiplica el alcance por 0; al ser temporal no se guarda con el jugador
+            range.addTransientModifier(new AttributeModifier(noLocator, -1,
+                    AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        } else {
+            range.removeModifier(noLocator);
         }
     }
 
@@ -726,6 +768,11 @@ final class UhcGame implements Listener {
     /** Aplica en caliente una clave de config.yml que acaba de cambiar. */
     void applyChange(String key) {
         switch (key) {
+            case "locator-bar-sin-equipo" -> {
+                if (running()) {
+                    updateLocator();
+                }
+            }
             case "area" -> {
                 if (phase == Phase.JUGANDO) {
                     world().getWorldBorder().setSize(area());
@@ -818,6 +865,7 @@ final class UhcGame implements Listener {
         pending.clear();
         pendingDm.clear();
         preparingDm = false;
+        updateLocator();
         Bukkit.getOnlinePlayers().forEach(p -> p.hideBossBar(bar));
         Bukkit.getWorlds().forEach(w -> w.setGameRule(GameRules.NATURAL_HEALTH_REGENERATION, true));
         save();
@@ -994,6 +1042,7 @@ final class UhcGame implements Listener {
             return;
         }
         player.showBossBar(bar);
+        updateLocator(player);
         if (!alive(player.getUniqueId())) {
             player.setGameMode(GameMode.SPECTATOR);
             return;

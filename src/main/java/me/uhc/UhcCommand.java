@@ -15,7 +15,7 @@ final class UhcCommand implements TabExecutor {
     private static final List<String> SUBCOMMANDS = List.of("help", "start", "stop", "pausa", "reanudar",
             "estado", "tiempo", "reducir", "borde", "area", "final", "duracion", "config", "reload",
             "deathmatch", "areadeathmatch", "lowdm", "highdm", "tiempodm", "bordedm", "centrodm",
-            "pvp", "proteccion");
+            "pvp", "proteccion", "locator");
 
     private final UhcPlugin plugin;
     private final UhcGame game;
@@ -77,6 +77,7 @@ final class UhcCommand implements TabExecutor {
             }
             case "pvp" -> shortcut(sender, "pvp-desactivado", args);
             case "proteccion" -> shortcut(sender, "proteccion-inicial", args);
+            case "locator" -> locator(sender, args);
             case "areadeathmatch" -> shortcut(sender, "dm-radio", args);
             case "lowdm" -> shortcut(sender, "dm-low", args);
             case "highdm" -> shortcut(sender, "dm-high", args);
@@ -121,6 +122,18 @@ final class UhcCommand implements TabExecutor {
             ok(sender, "Tiempo restante: " + Times.format(game.remaining()));
         } else {
             fail(sender, "No hay ningun temporizador activo.");
+        }
+    }
+
+    private void locator(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            shortcut(sender, "locator-bar-sin-equipo", args);
+            return;
+        }
+        switch (args[1].toLowerCase()) {
+            case "on" -> set(sender, "locator-bar-sin-equipo", "true");
+            case "off" -> set(sender, "locator-bar-sin-equipo", "false");
+            default -> fail(sender, "Uso: /uhc locator [on|off]");
         }
     }
 
@@ -213,7 +226,8 @@ final class UhcCommand implements TabExecutor {
             case "tiempo-antes-de-reducir", "duracion-reduccion", "proteccion-inicial",
                     "dm-duracion", "dm-proteccion", "pvp-desactivado", "emparejar-al-azar" ->
                     value = Times.parse(raw) >= 0 ? raw : null;
-            case "curacion-natural", "limpiar-inventario", "cerrar-nether-al-reducir", "ocultar-skins" ->
+            case "curacion-natural", "limpiar-inventario", "cerrar-nether-al-reducir", "ocultar-skins",
+                    "locator-bar-sin-equipo" ->
                     value = raw.equalsIgnoreCase("true") || raw.equalsIgnoreCase("false")
                             ? Boolean.valueOf(raw) : null;
             case "dificultad" -> value = List.of("PEACEFUL", "EASY", "NORMAL", "HARD")
@@ -249,6 +263,7 @@ final class UhcCommand implements TabExecutor {
                 "/uhc config [opcion] [valor]  |  /uhc reload",
                 "/uhc pvp <tiempo>  (PvP desactivado desde el inicio; 0 = activarlo ya)",
                 "/uhc proteccion <tiempo>  (invulnerabilidad al empezar)",
+                "/uhc locator [on|off]  (locator bar de los jugadores sin equipo)",
                 "/uhc deathmatch  (empieza la deathmatch)",
                 "/uhc areadeathmatch <radio>  |  /uhc centrodm [x z]",
                 "/uhc lowdm <y>  |  /uhc highdm <y>",
@@ -271,6 +286,8 @@ final class UhcCommand implements TabExecutor {
             options.addAll(SUBCOMMANDS);
         } else if (args.length == 2 && args[0].equalsIgnoreCase("tiempo")) {
             options.addAll(List.of("set", "add", "quitar"));
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("locator")) {
+            options.addAll(List.of("on", "off"));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("config")) {
             options.addAll(plugin.getConfig().getKeys(false));
         }
