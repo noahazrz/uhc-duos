@@ -2,6 +2,9 @@ package me.uhc;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -22,25 +25,58 @@ import java.util.UUID;
 /** /team color y el reparto de colores: nunca hay dos equipos con el mismo. */
 final class TeamCommand implements TabExecutor {
 
-    private static final Map<String, NamedTextColor> COLORS = new LinkedHashMap<>();
+    /** Nombre -> color. Ademas se acepta cualquier #RRGGBB. */
+    private static final Map<String, TextColor> COLORS = new LinkedHashMap<>();
 
     static {
-        COLORS.put("rojo", NamedTextColor.RED);
-        COLORS.put("azul", NamedTextColor.BLUE);
-        COLORS.put("amarillo", NamedTextColor.YELLOW);
-        COLORS.put("verde", NamedTextColor.GREEN);
-        COLORS.put("celeste", NamedTextColor.AQUA);
-        COLORS.put("naranja", NamedTextColor.GOLD);
-        COLORS.put("morado", NamedTextColor.DARK_PURPLE);
-        COLORS.put("rosa", NamedTextColor.LIGHT_PURPLE);
-        COLORS.put("blanco", NamedTextColor.WHITE);
-        COLORS.put("gris", NamedTextColor.GRAY);
-        COLORS.put("negro", NamedTextColor.BLACK);
-        COLORS.put("granate", NamedTextColor.DARK_RED);
-        COLORS.put("azul_oscuro", NamedTextColor.DARK_BLUE);
-        COLORS.put("verde_oscuro", NamedTextColor.DARK_GREEN);
-        COLORS.put("turquesa", NamedTextColor.DARK_AQUA);
-        COLORS.put("gris_oscuro", NamedTextColor.DARK_GRAY);
+        COLORS.put("rojo", TextColor.color(0xE63946));
+        COLORS.put("rojo_oscuro", TextColor.color(0x9B111E));
+        COLORS.put("granate", TextColor.color(0x800020));
+        COLORS.put("carmesi", TextColor.color(0xDC143C));
+        COLORS.put("coral", TextColor.color(0xFF6F61));
+        COLORS.put("salmon", TextColor.color(0xFA8072));
+        COLORS.put("naranja", TextColor.color(0xFF8C1A));
+        COLORS.put("mandarina", TextColor.color(0xF4631E));
+        COLORS.put("ambar", TextColor.color(0xFFBF00));
+        COLORS.put("dorado", TextColor.color(0xD4AF37));
+        COLORS.put("amarillo", TextColor.color(0xFFE135));
+        COLORS.put("limon", TextColor.color(0xDFFF4F));
+        COLORS.put("crema", TextColor.color(0xFFF1C1));
+        COLORS.put("lima", TextColor.color(0x9EF01A));
+        COLORS.put("verde", TextColor.color(0x3DDC55));
+        COLORS.put("verde_oscuro", TextColor.color(0x1B7F3B));
+        COLORS.put("esmeralda", TextColor.color(0x00A86B));
+        COLORS.put("oliva", TextColor.color(0x808000));
+        COLORS.put("menta", TextColor.color(0x98FFC8));
+        COLORS.put("turquesa", TextColor.color(0x1ABC9C));
+        COLORS.put("aguamarina", TextColor.color(0x7FFFD4));
+        COLORS.put("celeste", TextColor.color(0x6EC6FF));
+        COLORS.put("cian", TextColor.color(0x00E5FF));
+        COLORS.put("azul", TextColor.color(0x2F6BFF));
+        COLORS.put("azul_oscuro", TextColor.color(0x1F3A93));
+        COLORS.put("marino", TextColor.color(0x14285A));
+        COLORS.put("indigo", TextColor.color(0x4B0082));
+        COLORS.put("violeta", TextColor.color(0x8F5BFF));
+        COLORS.put("morado", TextColor.color(0x7B2CBF));
+        COLORS.put("lila", TextColor.color(0xC8A2C8));
+        COLORS.put("lavanda", TextColor.color(0xB9A7F0));
+        COLORS.put("magenta", TextColor.color(0xFF00A8));
+        COLORS.put("fucsia", TextColor.color(0xFF2D95));
+        COLORS.put("rosa", TextColor.color(0xFF8FC7));
+        COLORS.put("chicle", TextColor.color(0xFFB3DE));
+        COLORS.put("vino", TextColor.color(0x722F37));
+        COLORS.put("marron", TextColor.color(0x8B4513));
+        COLORS.put("chocolate", TextColor.color(0x5C3317));
+        COLORS.put("cafe", TextColor.color(0x6F4E37));
+        COLORS.put("caramelo", TextColor.color(0xC68E47));
+        COLORS.put("beige", TextColor.color(0xE8D3A9));
+        COLORS.put("bronce", TextColor.color(0xCD7F32));
+        COLORS.put("cobre", TextColor.color(0xB87333));
+        COLORS.put("blanco", TextColor.color(0xFFFFFF));
+        COLORS.put("plata", TextColor.color(0xC0C0C0));
+        COLORS.put("gris", TextColor.color(0x9A9A9A));
+        COLORS.put("gris_oscuro", TextColor.color(0x555555));
+        COLORS.put("negro", TextColor.color(0x1A1A1A));
     }
 
     private static final long LAST_CHANCE_SECONDS = 30;
@@ -52,7 +88,7 @@ final class TeamCommand implements TabExecutor {
     /** Equipos que ya han gastado su ultimo cambio. */
     private final Set<String> used = new HashSet<>();
     /** Color que cada jugador ha pedido en el ultimo cambio y aun no ha confirmado. */
-    private final Map<UUID, NamedTextColor> pending = new HashMap<>();
+    private final Map<UUID, TextColor> pending = new HashMap<>();
 
     TeamCommand(UhcPlugin plugin, UhcGame game) {
         this.plugin = plugin;
@@ -77,7 +113,7 @@ final class TeamCommand implements TabExecutor {
         used.clear();
         pending.clear();
         Bukkit.broadcast(Component.text("[UHC] Se cierra el borde: solo podeis cambiar el color de vuestro equipo"
-                + " UNA ultima vez. Teneis " + LAST_CHANCE_SECONDS + " segundos para poner /team color <color> DOS veces para confirmar.",
+                + " UNA ultima vez. Teneis " + LAST_CHANCE_SECONDS + " segundos para poner /team color <color o #RRGGBB> DOS veces para confirmar.",
                 NamedTextColor.YELLOW));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (until == end) {
@@ -93,19 +129,46 @@ final class TeamCommand implements TabExecutor {
         pending.clear();
     }
 
-    static String names() {
-        return String.join("/", COLORS.keySet());
+    static String nameOf(Team team) {
+        return PlainTextComponentSerializer.plainText().serialize(team.displayName());
     }
 
-    /** Un color al azar entre los libres, o null si estan todos cogidos. */
-    static NamedTextColor randomFree(Random random) {
-        List<NamedTextColor> free = COLORS.values().stream().filter(c -> !taken(c, null)).toList();
+    /** El color real (hexadecimal) va en el prefijo, que el scoreboard guarda. */
+    static TextColor colorOf(Team team) {
+        TextColor color = team.prefix().color();
+        if (color != null) {
+            return color;
+        }
+        return team.hasColor() ? team.color() : NamedTextColor.GRAY;
+    }
+
+    static void paint(Team team, TextColor color) {
+        if (color == null) {
+            return;
+        }
+        // Vanilla solo admite sus 16 colores para el nick sobre la cabeza y el brillo
+        team.color(NamedTextColor.nearestTo(color));
+        team.prefix(Component.text("[" + nameOf(team) + "] ", color).decorate(TextDecoration.BOLD));
+    }
+
+    /** Un color de la lista al azar entre los libres, o null si estan todos cogidos. */
+    static TextColor randomFree(Random random) {
+        List<TextColor> free = COLORS.values().stream().filter(c -> !taken(c, null)).toList();
         return free.isEmpty() ? null : free.get(random.nextInt(free.size()));
     }
 
-    private static boolean taken(NamedTextColor color, Team except) {
+    private static boolean taken(TextColor color, Team except) {
         return Bukkit.getScoreboardManager().getMainScoreboard().getTeams().stream()
-                .anyMatch(t -> isDuo(t) && !t.equals(except) && t.hasColor() && color.equals(t.color()));
+                .anyMatch(t -> isDuo(t) && !t.equals(except) && colorOf(t).value() == color.value());
+    }
+
+    /** Un nombre de la lista (con o sin tildes) o #RRGGBB; si no es ninguno, null. */
+    private static TextColor parse(String text) {
+        if (text.matches("#[0-9a-f]{6}")) {
+            return TextColor.fromHexString(text);
+        }
+        return COLORS.get(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", ""));
     }
 
     private static boolean isDuo(Team team) {
@@ -119,7 +182,7 @@ final class TeamCommand implements TabExecutor {
             return true;
         }
         if (args.length != 2 || !args[0].equalsIgnoreCase("color")) {
-            fail(sender, "Uso: /team color " + names());
+            fail(sender, "Uso: /team color <nombre o #RRGGBB> (pulsa Tab para ver los nombres).");
             return true;
         }
         Team team = Bukkit.getScoreboardManager().getMainScoreboard().getEntryTeam(player.getName());
@@ -132,9 +195,9 @@ final class TeamCommand implements TabExecutor {
             return true;
         }
         String name = args[1].toLowerCase();
-        NamedTextColor color = COLORS.get(name);
+        TextColor color = parse(name);
         if (color == null) {
-            fail(sender, "Ese color no existe. Colores: " + names());
+            fail(sender, "Ese color no existe. Usa #RRGGBB o pulsa Tab para ver los nombres.");
             return true;
         }
         if (taken(color, team)) {
@@ -143,12 +206,12 @@ final class TeamCommand implements TabExecutor {
         }
         boolean last = !unlimited();
         // El ultimo cambio es definitivo: hay que repetir el comando con el mismo color
-        if (last && pending.put(player.getUniqueId(), color) != color) {
+        if (last && !color.equals(pending.put(player.getUniqueId(), color))) {
             player.sendMessage(Component.text("[UHC] Vuelve a poner /team color " + name
                     + " para confirmar. Es el ultimo cambio.", NamedTextColor.YELLOW));
             return true;
         }
-        team.color(color);
+        paint(team, color);
         if (last) {
             used.add(team.getName());
         }

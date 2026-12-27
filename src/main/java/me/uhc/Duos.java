@@ -206,9 +206,13 @@ final class Duos implements Listener {
             return;
         }
         Team team = board().getEntryTeam(player.getName());
-        TextColor color = team != null && !team.getName().equals(HIDDEN_TEAM) && team.hasColor()
-                ? team.color() : NamedTextColor.GRAY;
-        labels.put(player.getUniqueId(), Component.text(player.getName(), color));
+        boolean duo = team != null && !team.getName().equals(HIDDEN_TEAM);
+        TextColor color = duo ? TeamCommand.colorOf(team) : NamedTextColor.GRAY;
+        // Con equipo: "[Equipo] Nick" en negrita y con el color del equipo
+        labels.put(player.getUniqueId(), duo
+                ? Component.text("[" + TeamCommand.nameOf(team) + "] " + player.getName(), color)
+                        .decorate(TextDecoration.BOLD)
+                : Component.text(player.getName(), color));
         player.playerListName(Component.text("??????", color).decorate(TextDecoration.OBFUSCATED));
     }
 
@@ -386,6 +390,7 @@ final class Duos implements Listener {
                     }
                     continue;
                 }
+                Component label = labels.getOrDefault(id, Component.text(target.getName(), NamedTextColor.WHITE));
                 Location above = target.getLocation().add(0, target.getHeight() + 0.3, 0);
                 above.setYaw(0);
                 above.setPitch(0);
@@ -394,7 +399,7 @@ final class Duos implements Listener {
                         tag.remove();
                     }
                     tag = above.getWorld().spawn(above, TextDisplay.class, display -> {
-                        display.text(Component.text(target.getName(), NamedTextColor.WHITE));
+                        display.text(label);
                         display.setBillboard(Display.Billboard.CENTER);
                         display.setVisibleByDefault(false);
                         display.setPersistent(false);
@@ -403,6 +408,9 @@ final class Duos implements Listener {
                     tags.put(id, tag);
                 } else {
                     tag.teleport(above);
+                    if (!label.equals(tag.text())) {
+                        tag.text(label);
+                    }
                 }
                 // Agachado o invisible no se le delata
                 tag.setViewRange(target.isSneaking() || target.isInvisible() ? 0f : 1f);
@@ -511,7 +519,7 @@ final class Duos implements Listener {
         }
         Team team = board().registerNewTeam("duo_" + number);
         team.displayName(Component.text(name));
-        team.color(TeamCommand.randomFree(random));
+        TeamCommand.paint(team, TeamCommand.randomFree(random));
         team.setAllowFriendlyFire(false);
         // Solo tu companero ve tu nombre sobre la cabeza (FOR_OTHER_TEAMS = oculto a los otros equipos)
         team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.FOR_OTHER_TEAMS);
@@ -528,8 +536,9 @@ final class Duos implements Listener {
                 player.sendMessage(Component.text("[UHC] Ya formas parte del equipo " + name + ".",
                         NamedTextColor.GREEN));
                 if (game.colors().canChange(team)) {
-                    player.sendMessage(Component.text("[UHC] Puedes hacer /team color " + TeamCommand.names()
-                            + " para cambiar el color de tu equipo.", NamedTextColor.YELLOW));
+                    player.sendMessage(Component.text("[UHC] Puedes cambiar el color de tu equipo con"
+                            + " /team color <nombre o #RRGGBB> (pulsa Tab para ver los nombres).",
+                            NamedTextColor.YELLOW));
                 }
             }
         }
@@ -591,8 +600,16 @@ final class Duos implements Listener {
             Component censored = text.arguments(args);
             UUID id = event.getPlayer().getUniqueId();
             event.message(null);
-            Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(
-                    nameFor(p.getUniqueId(), id) != null ? text : censored));
+            Bukkit.getOnlinePlayers().forEach(p -> {
+                Component name = nameFor(p.getUniqueId(), id);
+                if (name == null) {
+                    p.sendMessage(censored);
+                    return;
+                }
+                List<ComponentLike> known = new ArrayList<>(text.arguments());
+                known.set(0, name);
+                p.sendMessage(text.arguments(known));
+            });
             Bukkit.getConsoleSender().sendMessage(censored);
         }
     }
@@ -603,9 +620,13 @@ final class Duos implements Listener {
     void deathMessage(PlayerDeathEvent event) {
         UUID id = event.getEntity().getUniqueId();
         Component censored = Component.text("Ha muerto un jugador.", NamedTextColor.RED);
-        Component known = Component.text("Ha muerto " + event.getEntity().getName() + ".", NamedTextColor.RED);
         event.deathMessage(null);
-        Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(nameFor(p.getUniqueId(), id) != null ? known : censored));
+        Bukkit.getOnlinePlayers().forEach(p -> {
+            Component name = nameFor(p.getUniqueId(), id);
+            p.sendMessage(name == null ? censored : Component.text("Ha muerto ", NamedTextColor.RED)
+                    .append(name)
+                    .append(Component.text(".", NamedTextColor.RED)));
+        });
         Bukkit.getConsoleSender().sendMessage(censored);
     }
 
