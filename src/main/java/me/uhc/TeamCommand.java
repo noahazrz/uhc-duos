@@ -10,12 +10,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Team;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 
 /** /team color y el reparto de colores: nunca hay dos equipos con el mismo. */
 final class TeamCommand implements TabExecutor {
@@ -49,6 +51,8 @@ final class TeamCommand implements TabExecutor {
     private long until;
     /** Equipos que ya han gastado su ultimo cambio. */
     private final Set<String> used = new HashSet<>();
+    /** Color que cada jugador ha pedido en el ultimo cambio y aun no ha confirmado. */
+    private final Map<UUID, NamedTextColor> pending = new HashMap<>();
 
     TeamCommand(UhcPlugin plugin, UhcGame game) {
         this.plugin = plugin;
@@ -71,8 +75,9 @@ final class TeamCommand implements TabExecutor {
         long end = System.currentTimeMillis() + LAST_CHANCE_SECONDS * 1000;
         until = end;
         used.clear();
+        pending.clear();
         Bukkit.broadcast(Component.text("[UHC] Se cierra el borde: solo podeis cambiar el color de vuestro equipo"
-                + " UNA ultima vez. Teneis " + LAST_CHANCE_SECONDS + " segundos para poner /team color <color>.",
+                + " UNA ultima vez. Teneis " + LAST_CHANCE_SECONDS + " segundos para poner /team color <color> DOS veces para confirmar.",
                 NamedTextColor.YELLOW));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (until == end) {
@@ -85,6 +90,7 @@ final class TeamCommand implements TabExecutor {
     void reset() {
         until = 0;
         used.clear();
+        pending.clear();
     }
 
     static String names() {
@@ -135,8 +141,14 @@ final class TeamCommand implements TabExecutor {
             fail(sender, "El color " + name + " ya lo tiene otro equipo.");
             return true;
         }
-        team.color(color);
         boolean last = !unlimited();
+        // El ultimo cambio es definitivo: hay que repetir el comando con el mismo color
+        if (last && pending.put(player.getUniqueId(), color) != color) {
+            player.sendMessage(Component.text("[UHC] Vuelve a poner /team color " + name
+                    + " para confirmar. Es el ultimo cambio.", NamedTextColor.YELLOW));
+            return true;
+        }
+        team.color(color);
         if (last) {
             used.add(team.getName());
         }

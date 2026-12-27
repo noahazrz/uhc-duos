@@ -14,7 +14,7 @@ Quien este en modo espectador al empezar no juega.
 - A menos de 150 bloques de otro jugador libre sale la distancia; a menos de 50 los dos brillan.
 - El primero que hace clic derecho al otro escribe el nombre del equipo en una ventana.
 - Cada equipo sale con un color al azar y sin repetir; se cambia con `/team color <color>` (rojo, azul, amarillo...).
-  Al cerrarse el borde hay 30 segundos para un ultimo cambio.
+  Al cerrarse el borde hay 30 segundos para un ultimo cambio (se pone dos veces para confirmar).
 - A quien descubres pegandole le ves el nombre en tabulador, chat, logros y muerte.
   El /team de vanilla queda en `/minecraft:team`.
 - Nombres ocultos (cabeza, tabulador, chat y muertes) y todos con la skin de Mynxed salvo tu companero.

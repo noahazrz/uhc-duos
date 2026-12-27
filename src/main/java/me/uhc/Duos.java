@@ -212,10 +212,10 @@ final class Duos implements Listener {
         player.playerListName(Component.text("??????", color).decorate(TextDecoration.OBFUSCATED));
     }
 
-    /** El nombre que ve viewer si target es su companero o lo ha descubierto; si no, null. */
+    /** El nombre que ve viewer si target es el mismo, su companero o lo ha descubierto; si no, null. */
     private Component nameFor(UUID viewer, UUID target) {
         Set<UUID> known = found.get(viewer);
-        return game.mates(viewer, target) || known != null && known.contains(target) ? labels.get(target) : null;
+        return viewer.equals(target) || game.mates(viewer, target) || known != null && known.contains(target) ? labels.get(target) : null;
     }
 
     /** Oculta el nombre sobre la cabeza y en el tabulador. */
