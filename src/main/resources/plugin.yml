@@ -10,6 +10,9 @@ commands:
     description: Controla el UHC
     usage: /uhc help
     permission: uhc.admin
+  team:
+    description: Cambia el color de tu equipo
+    usage: /team color <color>
 
 permissions:
   uhc.admin:

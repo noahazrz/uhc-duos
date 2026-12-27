@@ -49,11 +49,8 @@ import java.util.concurrent.CompletableFuture;
 /** Duos que se forman dentro de la partida, con skins y nombres ocultos. */
 final class Duos implements Listener {
 
-    private static final String HIDDEN_TEAM = "duo_libres";
+    static final String HIDDEN_TEAM = "duo_libres";
     private static final long RESERVATION_MILLIS = 60_000;
-    private static final NamedTextColor[] COLORS = {NamedTextColor.RED, NamedTextColor.BLUE,
-            NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.AQUA, NamedTextColor.LIGHT_PURPLE,
-            NamedTextColor.GOLD, NamedTextColor.DARK_PURPLE};
 
     /** Ventana abierta: quien la tiene, con quien y hasta cuando. */
     private record Reservation(UUID chooser, UUID partner, long expires, long id) {
@@ -488,7 +485,7 @@ final class Duos implements Listener {
         }
         Team team = board().registerNewTeam("duo_" + number);
         team.displayName(Component.text(name));
-        team.color(COLORS[(number - 1) % COLORS.length]);
+        team.color(TeamCommand.randomFree(random));
         team.setAllowFriendlyFire(false);
         // Solo tu companero ve tu nombre sobre la cabeza (FOR_OTHER_TEAMS = oculto a los otros equipos)
         team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.FOR_OTHER_TEAMS);
@@ -503,6 +500,8 @@ final class Duos implements Listener {
                 player.removePotionEffect(PotionEffectType.GLOWING);
                 player.sendMessage(Component.text("[UHC] Ya formas parte del equipo " + name + ".",
                         NamedTextColor.GREEN));
+                player.sendMessage(Component.text("[UHC] Puedes hacer /team color " + TeamCommand.names()
+                        + " para cambiar el color de tu equipo.", NamedTextColor.YELLOW));
             }
         }
         announceMate(first, second);

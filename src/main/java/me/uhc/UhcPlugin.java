@@ -33,6 +33,13 @@ public final class UhcPlugin extends JavaPlugin {
             uhc.setTabCompleter(command);
         }
 
+        TeamCommand teamCommand = new TeamCommand();
+        PluginCommand team = getCommand("team");
+        if (team != null) {
+            team.setExecutor(teamCommand);
+            team.setTabCompleter(teamCommand);
+        }
+
         game.load();
         getServer().getScheduler().runTaskTimer(this, game::tick, 20L, 20L);
     }

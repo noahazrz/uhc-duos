@@ -8,11 +8,13 @@
 El jar queda en build/libs/UHC-Duos-1.0.0.jar. Copialo a plugins/ y reinicia el servidor.
 
 ## Duos
-No hace falta /team. Entrad y haced `/uhc start`: todos empiezan solos y lejos unos de otros.
+No hace falta crear equipos a mano. Entrad y haced `/uhc start`: todos empiezan solos y lejos unos de otros.
 Quien este en modo espectador al empezar no juega.
 
 - A menos de 150 bloques de otro jugador libre sale la distancia; a menos de 50 los dos brillan.
 - El primero que hace clic derecho al otro escribe el nombre del equipo en una ventana.
+- Cada equipo sale con un color al azar y sin repetir; se cambia con `/team color <color>`.
+  El /team de vanilla queda en `/minecraft:team`.
 - Nombres ocultos (cabeza, tabulador, chat y muertes) y todos con la skin de Mynxed salvo tu companero.
 - A la 1h45 de partida se empareja al azar a quien siga solo.
 
