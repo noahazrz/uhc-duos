@@ -208,10 +208,11 @@ final class Duos implements Listener {
         Team team = board().getEntryTeam(player.getName());
         boolean duo = team != null && !team.getName().equals(HIDDEN_TEAM);
         TextColor color = duo ? TeamCommand.colorOf(team) : NamedTextColor.GRAY;
-        // Con equipo: "[Equipo] Nick" en negrita y con el color del equipo
+        // Con equipo: "[Equipo]" en negrita y el nick sin ella, los dos del color del equipo
         labels.put(player.getUniqueId(), duo
-                ? Component.text("[" + TeamCommand.nameOf(team) + "] " + player.getName(), color)
-                        .decorate(TextDecoration.BOLD)
+                ? Component.empty()
+                        .append(Component.text("[" + TeamCommand.nameOf(team) + "] ", color, TextDecoration.BOLD))
+                        .append(Component.text(player.getName(), color))
                 : Component.text(player.getName(), color));
         player.playerListName(Component.text("??????", color).decorate(TextDecoration.OBFUSCATED));
     }
