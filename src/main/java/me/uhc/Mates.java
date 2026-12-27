@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.TextureProperty;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -30,8 +32,12 @@ final class Mates extends PacketListenerAbstract {
     private final Set<UUID> disguised = ConcurrentHashMap.newKeySet();
     private volatile TextureProperty fake;
 
-    Mates(UhcPlugin plugin) {
+    /** (quien mira, jugador) -> nombre que debe ver en el tabulador, o null si sigue censurado. */
+    private final BiFunction<UUID, UUID, Component> names;
+
+    Mates(UhcPlugin plugin, BiFunction<UUID, UUID, Component> names) {
         this.plugin = plugin;
+        this.names = names;
         PacketEvents.getAPI().getEventManager().registerListener(this);
     }
 
@@ -44,18 +50,28 @@ final class Mates extends PacketListenerAbstract {
         if (viewer == null) {
             return;
         }
-        Map<UUID, TextureProperty> seen = real.getOrDefault(viewer, Map.of());
         WrapperPlayServerPlayerInfoUpdate packet = new WrapperPlayServerPlayerInfoUpdate(event);
-        if (!packet.getActions().contains(WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER)) {
+        boolean adding = packet.getActions().contains(WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER);
+        boolean naming = packet.getActions().contains(WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_DISPLAY_NAME);
+        if (!adding && !naming) {
             return;
         }
+        Map<UUID, TextureProperty> seen = real.getOrDefault(viewer, Map.of());
         for (WrapperPlayServerPlayerInfoUpdate.PlayerInfo info : packet.getEntries()) {
-            TextureProperty skin = seen.get(info.getProfileId());
-            if (skin == null && disguised.contains(info.getProfileId())) {
-                skin = fake;
+            UUID id = info.getProfileId();
+            if (adding) {
+                TextureProperty skin = seen.get(id);
+                if (skin == null && disguised.contains(id)) {
+                    skin = fake;
+                }
+                if (skin != null) {
+                    info.getGameProfile().setTextureProperties(List.of(skin));
+                    event.markForReEncode(true);
+                }
             }
-            if (skin != null) {
-                info.getGameProfile().setTextureProperties(List.of(skin));
+            Component name = naming ? names.apply(viewer, id) : null;
+            if (name != null) {
+                info.setDisplayName(name);
                 event.markForReEncode(true);
             }
         }
@@ -79,7 +95,11 @@ final class Mates extends PacketListenerAbstract {
     void show(Player viewer, Player other, String value, String signature) {
         real.computeIfAbsent(viewer.getUniqueId(), k -> new ConcurrentHashMap<>())
                 .put(other.getUniqueId(), new TextureProperty("textures", value, signature));
-        // Ocultar y volver a mostrar reenvia la skin
+        refresh(viewer, other);
+    }
+
+    /** Ocultar y volver a mostrar reenvia la skin y el nombre del tabulador. */
+    void refresh(Player viewer, Player other) {
         viewer.hidePlayer(plugin, other);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (viewer.isOnline() && other.isOnline()) {

@@ -84,6 +84,7 @@ final class UhcGame implements Listener {
     private long elapsed;
     private boolean pairedAtRandom;
     private final Duos duos;
+    private final TeamCommand colors;
     /** Modificador que apaga el locator bar de un jugador. */
     private final NamespacedKey noLocator;
     /** Filtro de quien ve a quien; null sin PacketEvents. */
@@ -96,12 +97,17 @@ final class UhcGame implements Listener {
         this.noLocator = new NamespacedKey(plugin, "sin_locator");
         this.locator = Bukkit.getPluginManager().isPluginEnabled("packetevents") ? new Locator() : null;
         this.duos = new Duos(plugin, this);
+        this.colors = new TeamCommand(plugin, this);
     }
 
     // ------------------------------------------------------------------ duos
 
     Duos duos() {
         return duos;
+    }
+
+    TeamCommand colors() {
+        return colors;
     }
 
     Set<UUID> participantIds() {
@@ -463,6 +469,9 @@ final class UhcGame implements Listener {
     private void beginDeathmatch(List<List<UUID>> groups, List<Location> locations,
                                  double centerX, double centerZ, double size) {
         World world = world();
+        if (phase == Phase.JUGANDO) {
+            colors.lastChance();
+        }
         phase = Phase.DEATHMATCH;
         paused = false;
         total = Math.max(1, seconds("dm-duracion", 300));
@@ -570,6 +579,7 @@ final class UhcGame implements Listener {
         moveBorder();
         broadcast("El borde empieza a cerrarse hasta " + Math.round(finalSize()) + " bloques en "
                 + Times.format(total) + ".", NamedTextColor.RED);
+        colors.lastChance();
         if (plugin.getConfig().getBoolean("cerrar-nether-al-reducir", true)) {
             Bukkit.getOnlinePlayers().forEach(this::bringBack);
         }
@@ -895,6 +905,7 @@ final class UhcGame implements Listener {
         phase = Phase.PARADO;
         paused = false;
         duos.reset();
+        colors.reset();
         participants.clear();
         dead.clear();
         pending.clear();
@@ -1033,8 +1044,8 @@ final class UhcGame implements Listener {
         Player player = event.getEntity();
         if (running() && alive(player.getUniqueId())) {
             dead.add(player.getUniqueId());
-            // Sin nombres en el mensaje de muerte
-            event.deathMessage(Component.text("Ha muerto un jugador.", NamedTextColor.RED));
+            // Sin nombres en el mensaje de muerte, salvo para quien le haya descubierto
+            duos.deathMessage(event);
             duos.reveal(player);
             announceEliminated(participants.get(player.getUniqueId()));
             checkWinner();

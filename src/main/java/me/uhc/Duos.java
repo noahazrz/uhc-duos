@@ -13,6 +13,7 @@ import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
@@ -26,6 +27,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -45,6 +47,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Duos que se forman dentro de la partida, con skins y nombres ocultos. */
 final class Duos implements Listener {
@@ -67,7 +70,9 @@ final class Duos implements Listener {
     private Mates mates;
     private long nextReservation;
     /** Quien mira -> jugadores de otros equipos que ha descubierto. */
-    private final Map<UUID, Set<UUID>> found = new HashMap<>();
+    private final Map<UUID, Set<UUID>> found = new ConcurrentHashMap<>();
+    /** Nombre real (con el color de su equipo) para quien lo ha descubierto. */
+    private final Map<UUID, Component> labels = new ConcurrentHashMap<>();
     /** Nombre flotante de cada descubierto; solo lo ven quienes lo descubrieron. */
     private final Map<UUID, TextDisplay> tags = new HashMap<>();
 
@@ -91,6 +96,14 @@ final class Duos implements Listener {
     /** Carga la skin oculta y se la pone a los vivos. Tambien al recuperar una partida. */
     CompletableFuture<Void> loadSkins() {
         CompletableFuture<Void> done = new CompletableFuture<>();
+        if (mates == null) {
+            if (Bukkit.getPluginManager().isPluginEnabled("packetevents")) {
+                mates = new Mates(plugin, this::nameFor);
+            } else {
+                Bukkit.broadcast(Component.text("[UHC] Falta PacketEvents: no veras la skin de tu companero"
+                        + " ni los nombres descubiertos en el tabulador.", NamedTextColor.RED));
+            }
+        }
         if (!plugin.getConfig().getBoolean("ocultar-skins", true)) {
             done.complete(null);
             return done;
@@ -103,14 +116,6 @@ final class Duos implements Listener {
         }
         if (skins == null) {
             skins = new Skins(plugin);
-        }
-        if (mates == null) {
-            if (Bukkit.getPluginManager().isPluginEnabled("packetevents")) {
-                mates = new Mates(plugin);
-            } else {
-                Bukkit.broadcast(Component.text("[UHC] Falta PacketEvents: no veras la skin de tu companero.",
-                        NamedTextColor.RED));
-            }
         }
         skins.load(plugin.getConfig().getString("skin-oculta", "Mynxed"), ok -> {
             if (!ok) {
@@ -161,6 +166,7 @@ final class Duos implements Listener {
     void reset() {
         reservations.clear();
         found.clear();
+        labels.clear();
         tags.values().forEach(TextDisplay::remove);
         tags.clear();
         if (mates != null) {
@@ -194,14 +200,31 @@ final class Duos implements Listener {
         }, 40L);
     }
 
+    /** Nombre censurado en el tabulador, del color del equipo si ya tiene. */
+    void tabName(Player player) {
+        if (!game.running() || !game.alive(player.getUniqueId())) {
+            return;
+        }
+        Team team = board().getEntryTeam(player.getName());
+        TextColor color = team != null && !team.getName().equals(HIDDEN_TEAM) && team.hasColor()
+                ? team.color() : NamedTextColor.GRAY;
+        labels.put(player.getUniqueId(), Component.text(player.getName(), color));
+        player.playerListName(Component.text("??????", color).decorate(TextDecoration.OBFUSCATED));
+    }
+
+    /** El nombre que ve viewer si ha descubierto a target; si no, null. */
+    private Component nameFor(UUID viewer, UUID target) {
+        Set<UUID> known = found.get(viewer);
+        return known != null && known.contains(target) ? labels.get(target) : null;
+    }
+
     /** Oculta el nombre sobre la cabeza y en el tabulador. */
     private void hideName(Player player) {
         Team team = board().getEntryTeam(player.getName());
         if (team == null || !team.getName().startsWith("duo_")) {
             hiddenTeam().addEntry(player.getName());
         }
-        player.playerListName(Component.text("??????", NamedTextColor.GRAY)
-                .decorate(TextDecoration.OBFUSCATED));
+        tabName(player);
     }
 
     /** Devuelve la skin y el nombre reales (al morir o al acabar). */
@@ -316,12 +339,15 @@ final class Duos implements Listener {
         }
         for (UUID id : game.participantIds()) {
             if (team.equals(game.teamOf(id))
-                    && found.computeIfAbsent(id, k -> new HashSet<>()).add(victim.getUniqueId())) {
+                    && found.computeIfAbsent(id, k -> ConcurrentHashMap.newKeySet()).add(victim.getUniqueId())) {
                 Player member = Bukkit.getPlayer(id);
                 if (member != null) {
                     member.sendMessage(Component.text("[UHC] ¡Has descubierto a " + victim.getName() + "!",
                             NamedTextColor.GOLD));
                     member.playSound(member, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+                    if (mates != null) {
+                        mates.refresh(member, victim);
+                    }
                 }
             }
         }
@@ -497,11 +523,14 @@ final class Duos implements Listener {
             game.assign(id, "team:" + team.getName());
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
+                tabName(player);
                 player.removePotionEffect(PotionEffectType.GLOWING);
                 player.sendMessage(Component.text("[UHC] Ya formas parte del equipo " + name + ".",
                         NamedTextColor.GREEN));
-                player.sendMessage(Component.text("[UHC] Puedes hacer /team color " + TeamCommand.names()
-                        + " para cambiar el color de tu equipo.", NamedTextColor.YELLOW));
+                if (game.colors().canChange(team)) {
+                    player.sendMessage(Component.text("[UHC] Puedes hacer /team color " + TeamCommand.names()
+                            + " para cambiar el color de tu equipo.", NamedTextColor.YELLOW));
+                }
             }
         }
         announceMate(first, second);
@@ -530,10 +559,14 @@ final class Duos implements Listener {
         if (!game.alive(event.getPlayer().getUniqueId()) || !game.running()) {
             return;
         }
-        event.renderer((source, sourceName, message, viewer) -> Component.text("<")
-                .append(Component.text("??????").decorate(TextDecoration.OBFUSCATED))
-                .append(Component.text("> "))
-                .append(message));
+        event.renderer((source, sourceName, message, viewer) -> {
+            Component name = viewer instanceof Player player
+                    ? nameFor(player.getUniqueId(), source.getUniqueId()) : null;
+            return Component.text("<")
+                    .append(name != null ? name : Component.text("??????").decorate(TextDecoration.OBFUSCATED))
+                    .append(Component.text("> "))
+                    .append(message);
+        });
     }
 
     // ------------------------------------------------------------------ logros
@@ -548,8 +581,25 @@ final class Duos implements Listener {
             // El primer argumento del mensaje es el nombre del jugador
             List<ComponentLike> args = new ArrayList<>(text.arguments());
             args.set(0, Component.text("??????").decorate(TextDecoration.OBFUSCATED));
-            event.message(text.arguments(args));
+            Component censored = text.arguments(args);
+            UUID id = event.getPlayer().getUniqueId();
+            event.message(null);
+            Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(
+                    nameFor(p.getUniqueId(), id) != null ? text : censored));
+            Bukkit.getConsoleSender().sendMessage(censored);
         }
+    }
+
+    // ------------------------------------------------------------------ muertes
+
+    /** Aviso de muerte: solo quien le habia descubierto ve quien es. */
+    void deathMessage(PlayerDeathEvent event) {
+        UUID id = event.getEntity().getUniqueId();
+        Component censored = Component.text("Ha muerto un jugador.", NamedTextColor.RED);
+        Component known = Component.text("Ha muerto " + event.getEntity().getName() + ".", NamedTextColor.RED);
+        event.deathMessage(null);
+        Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(nameFor(p.getUniqueId(), id) != null ? known : censored));
+        Bukkit.getConsoleSender().sendMessage(censored);
     }
 
     private static Scoreboard board() {

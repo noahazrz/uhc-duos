@@ -10,10 +10,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Team;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 /** /team color y el reparto de colores: nunca hay dos equipos con el mismo. */
 final class TeamCommand implements TabExecutor {
@@ -21,22 +23,68 @@ final class TeamCommand implements TabExecutor {
     private static final Map<String, NamedTextColor> COLORS = new LinkedHashMap<>();
 
     static {
-        COLORS.put("red", NamedTextColor.RED);
-        COLORS.put("blue", NamedTextColor.BLUE);
-        COLORS.put("yellow", NamedTextColor.YELLOW);
-        COLORS.put("green", NamedTextColor.GREEN);
-        COLORS.put("aqua", NamedTextColor.AQUA);
-        COLORS.put("gold", NamedTextColor.GOLD);
-        COLORS.put("purple", NamedTextColor.DARK_PURPLE);
-        COLORS.put("white", NamedTextColor.WHITE);
-        COLORS.put("gray", NamedTextColor.GRAY);
-        COLORS.put("black", NamedTextColor.BLACK);
-        COLORS.put("dark_red", NamedTextColor.DARK_RED);
-        COLORS.put("dark_blue", NamedTextColor.DARK_BLUE);
-        COLORS.put("dark_green", NamedTextColor.DARK_GREEN);
-        COLORS.put("dark_aqua", NamedTextColor.DARK_AQUA);
-        COLORS.put("dark_gray", NamedTextColor.DARK_GRAY);
-        COLORS.put("pink", NamedTextColor.LIGHT_PURPLE);
+        COLORS.put("rojo", NamedTextColor.RED);
+        COLORS.put("azul", NamedTextColor.BLUE);
+        COLORS.put("amarillo", NamedTextColor.YELLOW);
+        COLORS.put("verde", NamedTextColor.GREEN);
+        COLORS.put("celeste", NamedTextColor.AQUA);
+        COLORS.put("naranja", NamedTextColor.GOLD);
+        COLORS.put("morado", NamedTextColor.DARK_PURPLE);
+        COLORS.put("rosa", NamedTextColor.LIGHT_PURPLE);
+        COLORS.put("blanco", NamedTextColor.WHITE);
+        COLORS.put("gris", NamedTextColor.GRAY);
+        COLORS.put("negro", NamedTextColor.BLACK);
+        COLORS.put("granate", NamedTextColor.DARK_RED);
+        COLORS.put("azul_oscuro", NamedTextColor.DARK_BLUE);
+        COLORS.put("verde_oscuro", NamedTextColor.DARK_GREEN);
+        COLORS.put("turquesa", NamedTextColor.DARK_AQUA);
+        COLORS.put("gris_oscuro", NamedTextColor.DARK_GRAY);
+    }
+
+    private static final long LAST_CHANCE_SECONDS = 30;
+
+    private final UhcPlugin plugin;
+    private final UhcGame game;
+    /** Fin del ultimo plazo para cambiar de color una vez cerrandose el borde. */
+    private long until;
+    /** Equipos que ya han gastado su ultimo cambio. */
+    private final Set<String> used = new HashSet<>();
+
+    TeamCommand(UhcPlugin plugin, UhcGame game) {
+        this.plugin = plugin;
+        this.game = game;
+    }
+
+    /** Antes de que se cierre el borde se puede cambiar siempre. */
+    private boolean unlimited() {
+        UhcGame.Phase phase = game.phase();
+        return phase == UhcGame.Phase.PARADO || phase == UhcGame.Phase.PREPARANDO
+                || phase == UhcGame.Phase.JUGANDO;
+    }
+
+    boolean canChange(Team team) {
+        return unlimited() || System.currentTimeMillis() <= until && !used.contains(team.getName());
+    }
+
+    /** Se cierra el borde: un ultimo cambio por equipo durante unos segundos. */
+    void lastChance() {
+        long end = System.currentTimeMillis() + LAST_CHANCE_SECONDS * 1000;
+        until = end;
+        used.clear();
+        Bukkit.broadcast(Component.text("[UHC] Se cierra el borde: solo podeis cambiar el color de vuestro equipo"
+                + " UNA ultima vez. Teneis " + LAST_CHANCE_SECONDS + " segundos para poner /team color <color>.",
+                NamedTextColor.YELLOW));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (until == end) {
+                Bukkit.broadcast(Component.text("[UHC] Los colores de equipo ya estan bloqueados.",
+                        NamedTextColor.RED));
+            }
+        }, LAST_CHANCE_SECONDS * 20);
+    }
+
+    void reset() {
+        until = 0;
+        used.clear();
     }
 
     static String names() {
@@ -73,6 +121,10 @@ final class TeamCommand implements TabExecutor {
             fail(sender, "Todavia no tienes equipo.");
             return true;
         }
+        if (!canChange(team)) {
+            fail(sender, "El color de tu equipo ya no se puede cambiar.");
+            return true;
+        }
         String name = args[1].toLowerCase();
         NamedTextColor color = COLORS.get(name);
         if (color == null) {
@@ -84,10 +136,16 @@ final class TeamCommand implements TabExecutor {
             return true;
         }
         team.color(color);
+        boolean last = !unlimited();
+        if (last) {
+            used.add(team.getName());
+        }
         for (String entry : team.getEntries()) {
             Player member = Bukkit.getPlayerExact(entry);
             if (member != null) {
-                member.sendMessage(Component.text("[UHC] El color de tu equipo ahora es " + name + ".", color));
+                game.duos().tabName(member);
+                member.sendMessage(Component.text("[UHC] El color de tu equipo ahora es " + name + "."
+                        + (last ? " Ya no se puede cambiar mas." : ""), color));
             }
         }
         return true;
