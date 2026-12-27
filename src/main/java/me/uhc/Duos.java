@@ -212,10 +212,10 @@ final class Duos implements Listener {
         player.playerListName(Component.text("??????", color).decorate(TextDecoration.OBFUSCATED));
     }
 
-    /** El nombre que ve viewer si ha descubierto a target; si no, null. */
+    /** El nombre que ve viewer si target es su companero o lo ha descubierto; si no, null. */
     private Component nameFor(UUID viewer, UUID target) {
         Set<UUID> known = found.get(viewer);
-        return known != null && known.contains(target) ? labels.get(target) : null;
+        return game.mates(viewer, target) || known != null && known.contains(target) ? labels.get(target) : null;
     }
 
     /** Oculta el nombre sobre la cabeza y en el tabulador. */
@@ -531,6 +531,13 @@ final class Duos implements Listener {
                     player.sendMessage(Component.text("[UHC] Puedes hacer /team color " + TeamCommand.names()
                             + " para cambiar el color de tu equipo.", NamedTextColor.YELLOW));
                 }
+            }
+        }
+        // Reenviar el tabulador ahora que los dos constan como equipo
+        for (UUID id : List.of(first, second)) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) {
+                tabName(player);
             }
         }
         announceMate(first, second);

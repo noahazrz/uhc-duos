@@ -59,7 +59,7 @@ final class UhcGame implements Listener {
             BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
 
     /** Jugador -> clave de su equipo, fijada al empezar la partida. */
-    private final Map<UUID, String> participants = new HashMap<>();
+    private final Map<UUID, String> participants = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<UUID> dead = new HashSet<>();
     /** Teleports pendientes de quien se desconecto durante el reparto. */
     private final Map<UUID, Location> pending = new HashMap<>();
@@ -122,6 +122,13 @@ final class UhcGame implements Listener {
     /** Equipo de un participante vivo, o null. */
     String teamOf(UUID id) {
         return alive(id) ? participants.get(id) : null;
+    }
+
+    /** Dos jugadores distintos del mismo duo, aunque alguno haya muerto. */
+    boolean mates(UUID first, UUID second) {
+        String team = participants.get(first);
+        return !first.equals(second) && team != null && team.startsWith("team:")
+                && team.equals(participants.get(second));
     }
 
     void assign(UUID id, String team) {
