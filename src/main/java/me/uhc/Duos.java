@@ -536,6 +536,8 @@ final class Duos implements Listener {
                 player.removePotionEffect(PotionEffectType.GLOWING);
                 player.sendMessage(Component.text("[UHC] Ya formas parte del equipo " + name + ".",
                         NamedTextColor.GREEN));
+                player.sendMessage(Component.text("[UHC] Podeis cambiar el nombre del equipo UNA vez con"
+                        + " /team nombre <nombre>.", NamedTextColor.YELLOW));
                 if (game.colors().canChange(team)) {
                     player.sendMessage(Component.text("[UHC] Puedes cambiar el color de tu equipo con"
                             + " /team color <nombre o #RRGGBB> (pulsa Tab para ver los nombres).",

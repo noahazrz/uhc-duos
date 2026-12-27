@@ -15,6 +15,7 @@ Quien este en modo espectador al empezar no juega.
 - El primero que hace clic derecho al otro escribe el nombre del equipo en una ventana.
 - Cada equipo sale con un color al azar y sin repetir; se cambia con `/team color <nombre o #RRGGBB>` (rojo, marron, fucsia...).
   El nombre sale como **[Equipo]** Nick con ese color.
+  Cada equipo puede cambiar su nombre una vez con `/team nombre <nombre>`.
   Al cerrarse el borde hay 30 segundos para un ultimo cambio (se pone dos veces para confirmar).
 - A quien descubres pegandole le ves el nombre en tabulador, chat, logros y muerte.
   El /team de vanilla queda en `/minecraft:team`.

@@ -22,7 +22,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
-/** /team color y el reparto de colores: nunca hay dos equipos con el mismo. */
+/** /team color, /team nombre y el reparto de colores: nunca hay dos equipos con el mismo. */
 final class TeamCommand implements TabExecutor {
 
     /** Nombre -> color. Ademas se acepta cualquier #RRGGBB. */
@@ -175,19 +175,53 @@ final class TeamCommand implements TabExecutor {
         return team.getName().startsWith("duo_") && !team.getName().equals(Duos.HIDDEN_TEAM);
     }
 
+    /** Un solo cambio de nombre por equipo. La marca va en el displayName, que el scoreboard guarda. */
+    private void rename(Player player, Team team, String raw) {
+        if (team.displayName().insertion() != null) {
+            fail(player, "Tu equipo ya ha cambiado de nombre una vez.");
+            return;
+        }
+        String name = raw.replace("§", "").trim();
+        if (name.isEmpty() || name.length() > 24 || name.equals(nameOf(team))) {
+            fail(player, "Pon un nombre nuevo de 24 caracteres como maximo.");
+            return;
+        }
+        if (Bukkit.getScoreboardManager().getMainScoreboard().getTeams().stream()
+                .anyMatch(t -> isDuo(t) && !t.equals(team) && nameOf(t).equalsIgnoreCase(name))) {
+            fail(player, "Ese nombre ya esta cogido.");
+            return;
+        }
+        TextColor color = colorOf(team);
+        team.displayName(Component.text(name).insertion("renombrado"));
+        paint(team, color);
+        for (String entry : team.getEntries()) {
+            Player member = Bukkit.getPlayerExact(entry);
+            if (member != null) {
+                game.duos().tabName(member);
+                member.sendMessage(Component.text("[UHC] Vuestro equipo ahora se llama " + name
+                        + ". Ya no se puede cambiar mas.", color));
+            }
+        }
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             fail(sender, "Solo los jugadores pueden usar /team.");
             return true;
         }
-        if (args.length != 2 || !args[0].equalsIgnoreCase("color")) {
-            fail(sender, "Uso: /team color <nombre o #RRGGBB> (pulsa Tab para ver los nombres).");
+        boolean renaming = args.length >= 2 && args[0].equalsIgnoreCase("nombre");
+        if (!renaming && (args.length != 2 || !args[0].equalsIgnoreCase("color"))) {
+            fail(sender, "Uso: /team color <nombre o #RRGGBB> o /team nombre <nombre del equipo>");
             return true;
         }
         Team team = Bukkit.getScoreboardManager().getMainScoreboard().getEntryTeam(player.getName());
         if (team == null || !isDuo(team)) {
             fail(sender, "Todavia no tienes equipo.");
+            return true;
+        }
+        if (renaming) {
+            rename(player, team, String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)));
             return true;
         }
         if (!canChange(team)) {
@@ -235,6 +269,7 @@ final class TeamCommand implements TabExecutor {
         List<String> options = new ArrayList<>();
         if (args.length == 1) {
             options.add("color");
+            options.add("nombre");
         } else if (args.length == 2 && args[0].equalsIgnoreCase("color")) {
             options.addAll(COLORS.keySet());
         }

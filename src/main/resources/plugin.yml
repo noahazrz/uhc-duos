@@ -11,8 +11,8 @@ commands:
     usage: /uhc help
     permission: uhc.admin
   team:
-    description: Cambia el color de tu equipo
-    usage: /team color <color>
+    description: Cambia el color o el nombre de tu equipo
+    usage: /team color <color> o /team nombre <nombre>
 
 permissions:
   uhc.admin:
